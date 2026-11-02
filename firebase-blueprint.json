@@ -1,0 +1,124 @@
+{
+  "entities": {
+    "User": {
+      "collection": "users",
+      "fields": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "admissionNo": { "type": "string" },
+        "role": { "type": "string" },
+        "status": { "type": "string" },
+        "linkedStudentIds": { "type": "array" },
+        "assignedClasses": { "type": "array" },
+        "assignedRouteId": { "type": "string" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      }
+    },
+    "Student": {
+      "collection": "students",
+      "fields": {
+        "id": { "type": "string" },
+        "admissionNo": { "type": "string" },
+        "name": { "type": "string" },
+        "grade": { "type": "string" },
+        "section": { "type": "string" },
+        "dob": { "type": "string" },
+        "gender": { "type": "string" },
+        "parentIds": { "type": "array" },
+        "vanRouteId": { "type": "string" },
+        "vanStop": { "type": "string" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      }
+    },
+    "Attendance": {
+      "collection": "attendance",
+      "fields": {
+        "id": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "grade": { "type": "string" },
+        "section": { "type": "string" },
+        "date": { "type": "string" },
+        "session": { "type": "string" },
+        "status": { "type": "string" },
+        "reason": { "type": "string" },
+        "markedByTeacherId": { "type": "string" },
+        "createdAt": { "type": "timestamp" }
+      }
+    },
+    "ExamMark": {
+      "collection": "examMarks",
+      "fields": {
+        "id": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "grade": { "type": "string" },
+        "section": { "type": "string" },
+        "examName": { "type": "string" },
+        "subjectMarks": { "type": "map" },
+        "totalMarks": { "type": "number" },
+        "maxMarks": { "type": "number" },
+        "percentage": { "type": "number" },
+        "gradeLetter": { "type": "string" },
+        "createdAt": { "type": "timestamp" }
+      }
+    },
+    "LeaveApplication": {
+      "collection": "leaves",
+      "fields": {
+        "id": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "grade": { "type": "string" },
+        "section": { "type": "string" },
+        "parentId": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string" },
+        "teacherNotes": { "type": "string" },
+        "principalNotes": { "type": "string" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      }
+    },
+    "VanRoute": {
+      "collection": "vanRoutes",
+      "fields": {
+        "id": { "type": "string" },
+        "routeNumber": { "type": "string" },
+        "routeName": { "type": "string" },
+        "driverId": { "type": "string" },
+        "driverName": { "type": "string" },
+        "driverPhone": { "type": "string" },
+        "vehicleNumber": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "currentLat": { "type": "number" },
+        "currentLng": { "type": "number" },
+        "speedKmh": { "type": "number" },
+        "lastUpdated": { "type": "timestamp" },
+        "nextStop": { "type": "string" },
+        "stops": { "type": "array" },
+        "studentsOnBoard": { "type": "array" }
+      }
+    },
+    "Notice": {
+      "collection": "notices",
+      "fields": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "category": { "type": "string" },
+        "targetAudience": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string" },
+        "date": { "type": "string" },
+        "createdAt": { "type": "timestamp" }
+      }
+    }
+  }
+}

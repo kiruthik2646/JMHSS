@@ -1,0 +1,6 @@
+{
+  "name": "JMHSS",
+  "description": "Comprehensive school management, real-time bus tracking, attendance, marks, and role-based portal for JMHSS in Tamil Nadu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
