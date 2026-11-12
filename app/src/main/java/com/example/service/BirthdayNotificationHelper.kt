@@ -195,4 +195,86 @@ object BirthdayNotificationHelper {
       false
     }
   }
+
+  /**
+   * Dispatches a personalized push notification to a user on their birthday.
+   */
+  fun sendUserBirthdayPushNotification(
+    context: Context,
+    user: com.example.data.model.UserProfile,
+    forceResend: Boolean = false
+  ): Boolean {
+    ensureNotificationChannel(context)
+
+    if (!forceResend && wasNotifiedToday(context, user.id)) {
+      return true
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      if (ContextCompat.checkSelfPermission(
+          context,
+          Manifest.permission.POST_NOTIFICATIONS
+        ) != PackageManager.PERMISSION_GRANTED
+      ) {
+        return false
+      }
+    }
+
+    return try {
+      val notificationId = 20000 + user.id.hashCode().let { if (it < 0) -it else it } % 80000
+
+      val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra("EXTRA_USER_ID", user.id)
+        putExtra("EXTRA_TARGET_TAB", "SETTINGS")
+      }
+
+      val pendingIntent = PendingIntent.getActivity(
+        context,
+        notificationId,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      )
+
+      val greetingTitle = "🎉 Happy Birthday, ${user.name}! 🎂"
+      val shortSummary = "Jayanthi Matriculation Higher Secondary School warmly wishes you a blessed birthday!"
+      val fullBlessingMessage = """
+        Dear ${user.name} (${user.effectiveRoleTitle}),
+
+        The Management, Principal, and faculty of Jayanthi Matriculation Higher Secondary School warmly congratulate and bless you on your birthday!
+
+        May this year bring immense joy, good health, and success in all your endeavors.
+        Motto: Duty, Discipline, Dignity
+
+        — Jayanthi Matriculation Higher Secondary School, Tiruppur
+      """.trimIndent()
+
+      val notificationBuilder = NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(R.drawable.school_logo)
+        .setContentTitle(greetingTitle)
+        .setContentText(shortSummary)
+        .setStyle(
+          NotificationCompat.BigTextStyle()
+            .bigText(fullBlessingMessage)
+            .setBigContentTitle(greetingTitle)
+            .setSummaryText("JMHSS Birthday Celebration")
+        )
+        .setColor(0xFF800020.toInt())
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setCategory(NotificationCompat.CATEGORY_EVENT)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        .setAutoCancel(true)
+        .setContentIntent(pendingIntent)
+
+      val notificationManager = NotificationManagerCompat.from(context)
+      notificationManager.notify(notificationId, notificationBuilder.build())
+
+      markAsNotifiedToday(context, user.id)
+      Log.d("BirthdayNotification", "User birthday notification posted for ${user.name}")
+      true
+    } catch (e: Exception) {
+      Log.e("BirthdayNotification", "Error posting user birthday notification: ${e.message}", e)
+      false
+    }
+  }
 }

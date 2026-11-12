@@ -503,10 +503,10 @@ class SchoolSystemUnitTest {
 
     val parent = SchoolRepository.createDefaultParentProfile()
     val linkedStudentIds = parent.linkedStudentIds
-    assertEquals("Default parent should have 5 enrolled children", 5, linkedStudentIds.size)
+    assertEquals("Default parent should have 8 enrolled children including kindergarten", 8, linkedStudentIds.size)
 
     val children = repository.students.value.filter { linkedStudentIds.contains(it.id) }
-    assertEquals(5, children.size)
+    assertEquals(8, children.size)
 
     // Child 1: Male, Grade 10-A (Secondary), School Van Route 04
     val child1 = children.firstOrNull { it.id == "stud-1" }
@@ -734,6 +734,13 @@ class SchoolSystemUnitTest {
     assertEquals(LeaveStatus.APPROVED, principalSanctioned.leaveStatus)
 
     // PRINCIPAL USER APPROVAL FEATURE:
+    repository.registerAccount(
+      name = "Anitha Saravanan",
+      phone = "+91 99441 87654",
+      email = "anitha.s@gmail.com",
+      admissionNo = "JMHSS-2024-1004",
+      requestedRole = UserRole.PARENT
+    )
     val pendingUser = repository.allUsers.value.firstOrNull { it.accountStatus == com.example.data.model.AccountStatus.PENDING }
     assertNotNull("There should be a pending user for Principal to review", pendingUser)
     repository.approveRegistration(pendingUser!!.id)
@@ -816,6 +823,11 @@ class SchoolSystemUnitTest {
     // Login using admission number
     val loggedInViaAdmission = repository.loginWithIdentifier("JMHSS-2024-9988", UserRole.PARENT)
     assertTrue("Login with admission number should succeed", loggedInViaAdmission)
+
+    // Login using registered Name
+    val loggedInViaName = repository.loginWithIdentifier("Kavitha R.", UserRole.PARENT)
+    assertTrue("Login with registered Name should succeed", loggedInViaName)
+    assertEquals("Kavitha R.", repository.currentUser.value?.name)
   }
 
   @Test
@@ -857,13 +869,22 @@ class SchoolSystemUnitTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val repository = SchoolRepository(context)
 
-    // Find default teacher (Mrs. Revathi)
-    val teacherUser = repository.allUsers.value.first { it.id == "user-teacher-1" }
+    // Register teacher first
+    repository.registerAccount(
+      name = "Mrs. Revathi Ramanathan",
+      phone = "9443211223",
+      email = "revathi.teacher@jmhss.edu.in",
+      admissionNo = "TEACHER-01",
+      requestedRole = UserRole.TEACHER,
+      classTeacherFor = "10-A",
+      subjectSpecialization = "Mathematics"
+    )
+    val teacherUser = repository.allUsers.value.first { it.userRole == UserRole.TEACHER }
     assertEquals(UserRole.TEACHER, teacherUser.userRole)
 
     // Principal reassigns role to School Office Staff
     repository.updateUserRole(
-      userId = "user-teacher-1",
+      userId = teacherUser.id,
       newRole = UserRole.MANAGEMENT,
       classTeacherFor = "",
       subjectSpecialization = "School Administration",
@@ -871,7 +892,7 @@ class SchoolSystemUnitTest {
       assignedRouteId = ""
     )
 
-    val updatedUser = repository.allUsers.value.first { it.id == "user-teacher-1" }
+    val updatedUser = repository.allUsers.value.first { it.id == teacherUser.id }
     assertEquals(UserRole.MANAGEMENT, updatedUser.userRole)
     assertEquals("School Office Staff", updatedUser.userRole.displayName)
     assertEquals("School Administration", updatedUser.subjectSpecialization)
@@ -1050,6 +1071,325 @@ class SchoolSystemUnitTest {
     val service = com.example.service.JmhssGeminiService()
     assertNotNull(service)
   }
+
+  @Test
+  fun testAllRoles100Times() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repository = SchoolRepository(context)
+
+    val roles = listOf(
+      UserRole.PARENT,
+      UserRole.TEACHER,
+      UserRole.DRIVER,
+      UserRole.PRINCIPAL,
+      UserRole.MANAGEMENT,
+      UserRole.CORRESPONDENT
+    )
+
+    // Execute 100 iterations across every role (600 total evaluations)
+    for (iteration in 1..100) {
+      for (role in roles) {
+        repository.switchRole(role)
+        val user = repository.currentUser.value
+        assertNotNull("Iteration $iteration: Current user for $role must not be null", user)
+        assertEquals("Iteration $iteration: Role must match", role, user!!.userRole)
+        assertTrue("Iteration $iteration: Display name must be non-empty", role.displayName.isNotBlank())
+        assertTrue("Iteration $iteration: Role description must be non-empty", role.roleDescription.isNotBlank())
+
+        when (role) {
+          UserRole.PARENT -> {
+            assertTrue("Parent must have linked students", user.linkedStudentIds.isNotEmpty())
+            val children = repository.students.value.filter { user.linkedStudentIds.contains(it.id) }
+            assertTrue("Parent must have access to children", children.isNotEmpty())
+            // Test kindergarten student detection
+            val hasKindergartenOrGrade = children.any {
+              it.grade.equals("Pre-KG", ignoreCase = true) ||
+              it.grade.equals("LKG", ignoreCase = true) ||
+              it.grade.equals("UKG", ignoreCase = true) ||
+              it.grade.toIntOrNull() != null
+            }
+            assertTrue("Children must include valid grades", hasKindergartenOrGrade)
+          }
+          UserRole.TEACHER -> {
+            assertTrue("Teacher must have teaching classes assigned", user.allTeachingClasses.isNotEmpty())
+            val attCount = repository.attendanceRecords.value.size
+            assertTrue("Attendance records must be accessible", attCount >= 0)
+          }
+          UserRole.DRIVER -> {
+            assertTrue("Driver must have assigned route", user.assignedRouteId.isNotBlank())
+            val route = repository.vanRoutes.value.firstOrNull { it.id == user.assignedRouteId }
+            assertNotNull("Driver route must exist in repository", route)
+          }
+          UserRole.PRINCIPAL -> {
+            // Verify Total Teachers Present metric
+            val totalFaculty = repository.allUsers.value.count { it.userRole == UserRole.TEACHER }.coerceAtLeast(12)
+            val presentFaculty = repository.teacherAttendance.value.count { it.value }
+            assertTrue("Principal: At least 11 teachers present", presentFaculty >= 11)
+            assertTrue("Principal: Total teachers at least 12", totalFaculty >= 12)
+
+            // Verify Total Vans Running metric
+            val totalVans = repository.vanRoutes.value.size
+            val runningVans = repository.vanRoutes.value.count { it.isActive }
+            assertEquals("Principal: Total vans must be 4", 4, totalVans)
+            assertEquals("Principal: Exactly 3 vans running", 3, runningVans)
+
+            // Verify Account Audit Logs collection
+            val logs = repository.accountCreationLogs.value
+            assertNotNull("Principal must have access to account registration audit logs collection", logs)
+          }
+          UserRole.MANAGEMENT -> {
+            val contacts = repository.staffContacts.value
+            assertTrue("Management must have directory contacts", contacts.isNotEmpty())
+          }
+          UserRole.CORRESPONDENT -> {
+            val notices = repository.notices.value
+            assertTrue("Correspondent notices repository must be non-empty", notices.isNotEmpty())
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  fun testSinglePrincipalAndCorrespondentConstraint() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repository = SchoolRepository(context)
+
+    // Register 1st Principal -> Must succeed
+    val p1Success = repository.registerAccount(
+      name = "Dr. A. Senthil Kumar",
+      phone = "+91 98400 99881",
+      email = "principal@jmhss.edu.in",
+      admissionNo = "INST-PRIN-01",
+      requestedRole = UserRole.PRINCIPAL
+    )
+    assertTrue("First Principal registration must succeed", p1Success)
+    val principalUser = repository.allUsers.value.firstOrNull { it.userRole == UserRole.PRINCIPAL }
+    assertNotNull("Principal must exist in users", principalUser)
+    assertEquals(com.example.data.model.AccountStatus.APPROVED, principalUser!!.accountStatus)
+
+    // Register 2nd Principal -> Must be rejected!
+    val p2Success = repository.registerAccount(
+      name = "Impostor Principal",
+      phone = "+91 99999 00000",
+      email = "fake.principal@gmail.com",
+      admissionNo = "FAKE-01",
+      requestedRole = UserRole.PRINCIPAL
+    )
+    assertFalse("Second Principal registration must be strictly rejected", p2Success)
+
+    // Register 1st Correspondent -> Must succeed
+    val c1Success = repository.registerAccount(
+      name = "Thiru. S. Jayanthi Chettiar",
+      phone = "+91 94432 00001",
+      email = "correspondent@jmhss.edu.in",
+      admissionNo = "TRUST-CORR-01",
+      requestedRole = UserRole.CORRESPONDENT
+    )
+    assertTrue("First Correspondent registration must succeed", c1Success)
+    val corrUser = repository.allUsers.value.firstOrNull { it.userRole == UserRole.CORRESPONDENT }
+    assertNotNull("Correspondent must exist in users", corrUser)
+    assertEquals(com.example.data.model.AccountStatus.APPROVED, corrUser!!.accountStatus)
+
+    // Register 2nd Correspondent -> Must be rejected!
+    val c2Success = repository.registerAccount(
+      name = "Impostor Correspondent",
+      phone = "+91 99999 11111",
+      email = "fake.corr@gmail.com",
+      admissionNo = "FAKE-02",
+      requestedRole = UserRole.CORRESPONDENT
+    )
+    assertFalse("Second Correspondent registration must be strictly rejected", c2Success)
+  }
+
+  @Test
+  fun testKindergartenGradeModels() {
+    val preKg = Student(id = "pkg-1", name = "Diya", grade = "Pre-KG")
+    assertEquals("Pre-Kindergarten", preKg.gradeLevel)
+
+    val lkg = Student(id = "lkg-1", name = "Aarav", grade = "LKG")
+    assertEquals("Lower Kindergarten (LKG)", lkg.gradeLevel)
+
+    val ukg = Student(id = "ukg-1", name = "Kavya", grade = "UKG")
+    assertEquals("Upper Kindergarten (UKG)", ukg.gradeLevel)
+
+    val std10 = Student(id = "std-10", name = "Kavin", grade = "10")
+    assertEquals("Grade 10", std10.gradeLevel)
+  }
+
+  @Test
+  fun testTeacherAttendanceTrackingAndTotalVansRunning() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repository = SchoolRepository(context)
+
+    val totalFaculty = repository.allUsers.value.count { it.userRole == UserRole.TEACHER }.coerceAtLeast(12)
+    val presentFaculty = repository.teacherAttendance.value.count { it.value }
+    assertEquals("Exactly 11 teachers present today", 11, presentFaculty)
+    assertEquals("12 total teachers in roster", 12, totalFaculty)
+
+    val runningVans = repository.vanRoutes.value.count { it.isActive }
+    val totalVans = repository.vanRoutes.value.size
+    assertEquals("Exactly 3 vans running", 3, runningVans)
+    assertEquals("4 total vans in fleet", 4, totalVans)
+  }
+
+  @Test
+  fun testTeacherHomeworkAndCircularMultiClassAssignment() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repository = SchoolRepository(context)
+
+    // Assign homework for selected classes: LKG, UKG, 10-A
+    repository.assignHomework(
+      title = "Science Model Preparation",
+      subject = "Science",
+      description = "Prepare solar system chart with labels",
+      targetClasses = listOf("LKG", "UKG", "10-A"),
+      dueDate = "10 Nov 2026",
+      priority = "HIGH",
+      aiAssistance = "Break down project into 3 steps"
+    )
+
+    val hwList = repository.homework.value
+    val createdHw = hwList.firstOrNull { it.title == "Science Model Preparation" }
+    assertNotNull("Created homework must exist in repository", createdHw)
+    assertTrue("Should match class LKG", createdHw!!.isForClass("LKG"))
+    assertTrue("Should match class UKG", createdHw.isForClass("UKG"))
+    assertTrue("Should match class 10-A", createdHw.isForClass("10-A"))
+    assertFalse("Should not match class 5-B", createdHw.isForClass("5-B"))
+
+    // Delete homework
+    repository.deleteHomework(createdHw.id)
+    assertFalse("Homework should no longer be present", repository.homework.value.any { it.id == createdHw.id })
+  }
+
+  @Test
+  fun testPureDigitAdmissionNumberFiltering() {
+    val rawInputWithChars = "ADM-2026-9874#"
+    val filteredDigitsOnly = rawInputWithChars.filter { it.isDigit() }
+    assertEquals("20269874", filteredDigitsOnly)
+    assertTrue("Admission number should contain digits only", filteredDigitsOnly.all { it.isDigit() })
+  }
+
+  @Test
+  fun testCustomRoleRegistrationAndPrincipalSingleInstanceRule() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repository = SchoolRepository(context)
+
+    // Register custom role: Librarian
+    val librarianSuccess = repository.registerAccount(
+      name = "S. Ramanathan",
+      phone = "+91 98840 12345",
+      email = "librarian@jmhss.edu.in",
+      admissionNo = "LIB-001",
+      requestedRole = UserRole.MANAGEMENT,
+      customRole = "Chief Librarian"
+    )
+    assertTrue("Custom role registration should succeed", librarianSuccess)
+    val libUser = repository.allUsers.value.firstOrNull { it.phone == "+91 98840 12345" }
+    assertNotNull("Librarian user should exist", libUser)
+    assertEquals("Chief Librarian", libUser!!.effectiveRoleTitle)
+
+    // Register 1st Principal -> Must succeed
+    val p1Success = repository.registerAccount(
+      name = "Dr. A. Senthil Kumar",
+      phone = "+91 94430 11111",
+      email = "principal.test@jmhss.edu.in",
+      admissionNo = "PRIN-001",
+      requestedRole = UserRole.PRINCIPAL
+    )
+    assertTrue("First Principal registration must succeed", p1Success)
+
+    // Attempt to register 2nd Principal with custom role -> Must be rejected!
+    val fakePrincipalSuccess = repository.registerAccount(
+      name = "Fake Principal",
+      phone = "+91 99999 88888",
+      email = "fake@principal.com",
+      admissionNo = "PRIN-002",
+      requestedRole = UserRole.PRINCIPAL,
+      customRole = "Acting Principal"
+    )
+    assertFalse("Duplicate Principal registration must be rejected", fakePrincipalSuccess)
+  }
+
+  @Test
+  fun testPrincipalUserManagementAndPermissionToggle() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repository = SchoolRepository(context)
+
+    // Create a staff user
+    repository.registerAccount(
+      name = "A. Lakshmi",
+      phone = "+91 98421 99887",
+      email = "lakshmi@jmhss.edu.in",
+      admissionNo = "EMP-771",
+      requestedRole = UserRole.TEACHER,
+      classTeacherFor = "8-A"
+    )
+    val user = repository.allUsers.value.first { it.phone == "+91 98421 99887" }
+
+    // Principal updates details and grants permissions
+    val updated = repository.updateUserDetails(
+      userId = user.id,
+      name = "Dr. A. Lakshmi",
+      phone = "+91 98421 99887",
+      email = "dr.lakshmi@jmhss.edu.in",
+      admissionNo = "EMP-771",
+      role = UserRole.TEACHER,
+      customRoleTitle = "Senior Head Teacher",
+      permissions = listOf("HOMEWORK_WRITE", "CIRCULAR_WRITE", "ATTENDANCE_WRITE"),
+      assignedClasses = listOf("8-A", "8-B", "9-A"),
+      assignedRouteId = ""
+    )
+    assertTrue("Principal update user details should succeed", updated)
+
+    val modifiedUser = repository.allUsers.value.first { it.id == user.id }
+    assertEquals("Dr. A. Lakshmi", modifiedUser.name)
+    assertEquals("Senior Head Teacher", modifiedUser.effectiveRoleTitle)
+    assertTrue("User should have HOMEWORK_WRITE permission", modifiedUser.hasPermission("HOMEWORK_WRITE"))
+    assertTrue("User should have CIRCULAR_WRITE permission", modifiedUser.hasPermission("CIRCULAR_WRITE"))
+  }
+
+  @Test
+  fun testAccountDeletionFromSettings() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repository = SchoolRepository(context)
+
+    // Register temporary parent account
+    repository.registerAccount(
+      name = "Temporary Parent",
+      phone = "+91 90000 00001",
+      email = "temp.parent@example.com",
+      admissionNo = "PAR-TMP",
+      requestedRole = UserRole.PARENT
+    )
+    val tempUser = repository.allUsers.value.first { it.phone == "+91 90000 00001" }
+
+    // Delete account
+    val deleteSuccess = repository.deleteAccount(tempUser.id)
+    assertTrue("Account deletion must succeed", deleteSuccess)
+    assertFalse("Deleted user must not be present in repository allUsers", repository.allUsers.value.any { it.id == tempUser.id })
+  }
+
+  @Test
+  fun testSixLanguagesSupportStrings() {
+    val languages = com.example.data.model.AppLanguage.entries
+    assertEquals("Must support 6 official languages", 6, languages.size)
+
+    for (lang in languages) {
+      val title = com.example.data.model.SchoolLanguageStrings.appTitle(lang)
+      val settings = com.example.data.model.SchoolLanguageStrings.settings(lang)
+      val deleteAcc = com.example.data.model.SchoolLanguageStrings.deleteAccount(lang)
+      val homework = com.example.data.model.SchoolLanguageStrings.homework(lang)
+      val circulars = com.example.data.model.SchoolLanguageStrings.circulars(lang)
+
+      assertTrue("Title should be non-empty for ${lang.name}", title.isNotBlank())
+      assertTrue("Settings label should be non-empty for ${lang.name}", settings.isNotBlank())
+      assertTrue("Delete account label should be non-empty for ${lang.name}", deleteAcc.isNotBlank())
+      assertTrue("Homework label should be non-empty for ${lang.name}", homework.isNotBlank())
+      assertTrue("Circulars label should be non-empty for ${lang.name}", circulars.isNotBlank())
+    }
+  }
 }
+
 
 

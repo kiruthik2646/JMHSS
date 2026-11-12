@@ -92,6 +92,10 @@ fun ManagementPortalScreen(
   onPublishGradeAnnouncement: (title: String, message: String, targetGrade: String, targetSection: String, priority: MessagePriority) -> Unit = { _, _, _, _, _ -> },
   onAddExamSchedule: (ExamScheduleItem) -> Unit = {},
   onDraftCircularWithAi: (topic: String, audience: String, details: String, onResult: (String) -> Unit) -> Unit = { _, _, _, _ -> },
+  vanRoutes: List<com.example.data.model.VanRoute> = emptyList(),
+  students: List<com.example.data.model.Student> = emptyList(),
+  onAssignHomework: (title: String, subject: String, description: String, targetClasses: List<String>, dueDate: String, priority: String) -> Unit = { _, _, _, _, _, _ -> },
+  onDispatchVanDelay: (routeId: String, delayMessage: String) -> Unit = { _, _ -> },
   modifier: Modifier = Modifier
 ) {
   var selectedTab by remember { mutableIntStateOf(0) }
@@ -196,6 +200,13 @@ fun ManagementPortalScreen(
         text = { Text("Exam Schedules (${examSchedules.size})") },
         icon = { Icon(Icons.Default.Assessment, contentDescription = null, modifier = Modifier.size(18.dp)) },
         modifier = Modifier.testTag("tab_office_exams")
+      )
+      Tab(
+        selected = selectedTab == 3,
+        onClick = { selectedTab = 3 },
+        text = { Text("Unified Dispatcher") },
+        icon = { Icon(Icons.Default.PostAdd, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        modifier = Modifier.testTag("tab_office_dispatcher")
       )
     }
 
@@ -838,6 +849,30 @@ fun ManagementPortalScreen(
             }
           }
 
+          item { Spacer(modifier = Modifier.height(30.dp)) }
+        }
+      }
+      3 -> {
+        LazyColumn(
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+          item {
+            com.example.ui.components.UnifiedNotificationManager(
+              vanRoutes = vanRoutes,
+              students = students,
+              recentNotices = notices,
+              onPublishWholeSchoolCircular = { title, content, category, audience, classes ->
+                onPublishNotice(title, content, category, audience, null)
+              },
+              onAssignClassHomework = onAssignHomework,
+              onDispatchVanDelayAlert = onDispatchVanDelay,
+              onAiDraftRequest = { topic, onResult ->
+                onDraftCircularWithAi(topic, "School Community", "Official Announcement", onResult)
+              }
+            )
+          }
           item { Spacer(modifier = Modifier.height(30.dp)) }
         }
       }

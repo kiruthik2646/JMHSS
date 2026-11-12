@@ -37,11 +37,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   val leaves: StateFlow<List<LeaveApplication>> = repository.leaves
   val vanRoutes: StateFlow<List<VanRoute>> = repository.vanRoutes
   val notices: StateFlow<List<SchoolNotice>> = repository.notices
+  val homework: StateFlow<List<com.example.data.model.HomeworkAssignment>> = repository.homework
   val progressReports: StateFlow<List<com.example.data.model.DigitalProgressReport>> = repository.progressReports
   val examSchedules: StateFlow<List<com.example.data.model.ExamScheduleItem>> = repository.examSchedules
   val gradeAnnouncements: StateFlow<List<com.example.data.model.GradeAnnouncement>> = repository.gradeAnnouncements
   val staffContacts: StateFlow<List<com.example.data.model.StaffContact>> = repository.staffContacts
   val notifications: StateFlow<List<String>> = repository.notifications
+  val accountCreationLogs: StateFlow<List<com.example.data.model.AccountCreationLog>> = repository.accountCreationLogs
+  val teacherAttendance: StateFlow<Map<String, Boolean>> = repository.teacherAttendance
   val currentLanguage: StateFlow<com.example.data.model.AppLanguage> = repository.currentLanguage
   val isOfflineMode: StateFlow<Boolean> = repository.isOfflineMode
   val cachedTripEvents: StateFlow<List<com.example.data.local.CachedTripEvent>> = repository.cachedTripEvents
@@ -65,9 +68,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   private val _studyAssistantLoading = MutableStateFlow(false)
   val studyAssistantLoading: StateFlow<Boolean> = _studyAssistantLoading.asStateFlow()
 
+  fun sendFirstGeminiRequest() {
+    viewModelScope.launch {
+      try {
+        val result = geminiService.sendFirstGeminiRequest()
+        result.onSuccess { motto ->
+          repository.addNotification("✨ Gemini AI Online: \"$motto\"")
+        }.onFailure { err ->
+          android.util.Log.d("MainViewModel", "Initial Gemini note: ${err.message}")
+        }
+      } catch (_: Exception) {}
+    }
+  }
+
+  fun toggleTeacherAttendance(teacherId: String) {
+    repository.toggleTeacherAttendance(teacherId)
+  }
+
   fun signOut() {
     repository.signOut()
   }
+
+  val allActiveBusNames: StateFlow<List<String>> = repository.allActiveBusNames
+  val databaseRegion: String = repository.databaseRegion
+  val databaseLatency: String = repository.databaseLatency
 
   fun setLanguage(lang: com.example.data.model.AppLanguage) {
     repository.setLanguage(lang)
@@ -77,8 +101,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     repository.switchRole(role)
   }
 
-  fun login(identifier: String, role: UserRole): Boolean {
-    return repository.loginWithIdentifier(identifier, role)
+  fun login(identifier: String, role: UserRole, enteredBusName: String = ""): Boolean {
+    return repository.loginWithIdentifier(identifier, role, enteredBusName)
   }
 
   fun register(
@@ -93,7 +117,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     driverVanDetails: String = "",
     classTeacherFor: String = "",
     subjectSpecialization: String = "",
-    subjectClasses: List<String> = emptyList()
+    subjectClasses: List<String> = emptyList(),
+    customRole: String = "",
+    dob: String = "",
+    usesSchoolVan: Boolean = false,
+    vanName: String = "",
+    isAlsoParent: Boolean = false,
+    classSubjectsMap: Map<String, String> = emptyMap()
   ): Boolean {
     return repository.registerAccount(
       name = name,
@@ -107,9 +137,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       driverVanDetails = driverVanDetails,
       classTeacherFor = classTeacherFor,
       subjectSpecialization = subjectSpecialization,
-      subjectClasses = subjectClasses
+      subjectClasses = subjectClasses,
+      customRole = customRole,
+      dob = dob,
+      usesSchoolVan = usesSchoolVan,
+      vanName = vanName,
+      isAlsoParent = isAlsoParent,
+      classSubjectsMap = classSubjectsMap
     )
   }
+
+  fun updateBusNameByPrincipal(routeId: String, newBusName: String): Boolean {
+    return repository.updateBusNameByPrincipal(routeId, newBusName)
+  }
+
+  fun updateStudentTransport(studentId: String, usesVan: Boolean, newVanName: String, newStop: String): Boolean {
+    return repository.updateStudentTransport(studentId, usesVan, newVanName, newStop)
+  }
+
 
   fun switchRole(role: UserRole) {
     repository.switchRole(role)
@@ -128,6 +173,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun generateProgressReport(report: com.example.data.model.DigitalProgressReport) {
     repository.generateProgressReport(report)
+  }
+
+  fun updateChildTransport(studentId: String, usesSchoolVan: Boolean, vanName: String): Boolean {
+    return repository.updateStudentTransport(studentId, usesSchoolVan, vanName)
+  }
+
+  fun updateTeacherAssignments(
+    userId: String,
+    isClassTeacher: Boolean,
+    classTeacherClass: String,
+    subjectClasses: List<String>,
+    classSubjectsMap: Map<String, String>,
+    subjectSpecialization: String = ""
+  ): Boolean {
+    return repository.updateTeacherAssignments(userId, isClassTeacher, classTeacherClass, subjectClasses, classSubjectsMap, subjectSpecialization)
   }
 
   fun publishGradeAnnouncement(
@@ -168,6 +228,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun startTrip(routeId: String) {
     repository.startTrip(routeId)
+    try {
+      val route = vanRoutes.value.firstOrNull { it.id == routeId }
+      val vanTitle = route?.routeName ?: "School Van"
+      com.example.service.JmhssFirebaseMessagingService.sendVanAlertNotification(
+        getApplication<Application>().applicationContext,
+        vanTitle,
+        "Morning commute started. Approaching designated student stops.",
+        routeId
+      )
+    } catch (_: Exception) {}
   }
 
   fun endTrip(routeId: String) {
@@ -176,6 +246,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun advanceTripStop(routeId: String) {
     repository.advanceTripStop(routeId)
+    try {
+      val route = vanRoutes.value.firstOrNull { it.id == routeId }
+      val vanTitle = route?.routeName ?: "School Van"
+      val nextStop = route?.nextStop ?: "next stop"
+      com.example.service.JmhssFirebaseMessagingService.sendVanAlertNotification(
+        getApplication<Application>().applicationContext,
+        vanTitle,
+        "Van approaching stop: $nextStop",
+        routeId
+      )
+    } catch (_: Exception) {}
   }
 
   fun toggleStudentBoarding(routeId: String, studentName: String) {
@@ -187,10 +268,89 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     content: String,
     category: NoticeCategory,
     audience: String,
-    eventDate: String?
+    targetClasses: List<String> = emptyList(),
+    eventDate: String? = null
   ) {
-    repository.publishNotice(title, content, category, audience, eventDate)
+    repository.publishNotice(title, content, category, audience, targetClasses, eventDate)
+    try {
+      com.example.service.JmhssFirebaseMessagingService.sendCircularPushNotification(
+        getApplication<Application>().applicationContext,
+        title,
+        content,
+        targetClasses
+      )
+    } catch (_: Exception) {}
   }
+
+  fun assignHomework(
+    title: String,
+    subject: String,
+    description: String,
+    targetClasses: List<String>,
+    dueDate: String,
+    priority: String = "NORMAL",
+    aiAssistance: String = ""
+  ) {
+    repository.assignHomework(title, subject, description, targetClasses, dueDate, priority, aiAssistance)
+    try {
+      com.example.service.JmhssFirebaseMessagingService.sendHomeworkPushNotification(
+        getApplication<Application>().applicationContext,
+        title,
+        subject,
+        targetClasses,
+        dueDate
+      )
+    } catch (_: Exception) {}
+  }
+
+  fun dispatchVanDelayNotification(routeId: String, delayMessage: String) {
+    val route = vanRoutes.value.firstOrNull { it.id == routeId }
+    val vanTitle = route?.routeName ?: "School Van Route"
+    repository.addNotification("🚌 Transport Alert ($vanTitle): $delayMessage")
+    try {
+      com.example.service.JmhssFirebaseMessagingService.sendVanAlertNotification(
+        getApplication<Application>().applicationContext,
+        vanTitle,
+        delayMessage,
+        routeId
+      )
+    } catch (_: Exception) {}
+  }
+
+  fun deleteHomework(homeworkId: String) {
+    repository.deleteHomework(homeworkId)
+  }
+
+  fun deleteAccount(userId: String): Boolean {
+    return repository.deleteAccount(userId)
+  }
+
+  fun updateUserDetails(
+    userId: String,
+    name: String,
+    phone: String,
+    email: String,
+    admissionNo: String,
+    role: UserRole,
+    customRoleTitle: String = "",
+    permissions: List<String> = emptyList(),
+    assignedClasses: List<String> = emptyList(),
+    assignedRouteId: String = ""
+  ): Boolean {
+    return repository.updateUserDetails(
+      userId = userId,
+      name = name,
+      phone = phone,
+      email = email,
+      admissionNo = admissionNo,
+      role = role,
+      customRoleTitle = customRoleTitle,
+      permissions = permissions,
+      assignedClasses = assignedClasses,
+      assignedRouteId = assignedRouteId
+    )
+  }
+
 
   fun approveRegistration(userId: String, role: UserRole?) {
     repository.approveRegistration(userId, role)

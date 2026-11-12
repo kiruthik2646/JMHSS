@@ -29,6 +29,31 @@ class JmhssGeminiService {
   }
 
   /**
+   * Sends the first request to model 'gemini-3.8-flash' via Firebase AI Logic SDK.
+   */
+  suspend fun sendFirstGeminiRequest(): Result<String> = withContext(Dispatchers.IO) {
+    try {
+      Log.i(TAG, "Dispatching first request to model 'gemini-3.8-flash' via Firebase AI Logic SDK...")
+      val prompt = "Provide a 1-sentence inspiring daily motto for students at Jayanthi Matric Higher Secondary School in Tamil Nadu."
+      val response = withTimeout(60_000L) {
+        flashModel.generateContent(prompt)
+      }
+      val text = response.text
+      if (!text.isNullOrBlank()) {
+        Log.i(TAG, "First request to Gemini model succeeded! Response: $text")
+        Result.success(text)
+      } else {
+        Result.failure(Exception("Gemini returned empty response"))
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.w(TAG, "First request to Gemini note: ${e.message}")
+      Result.failure(e)
+    }
+  }
+
+  /**
    * Generates comprehensive academic advice and performance insights for a student
    * based on their exam scores and attendance rate.
    */

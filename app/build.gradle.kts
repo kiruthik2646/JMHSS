@@ -141,3 +141,8 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
 }
+
+tasks.withType<Test> {
+  systemProperty("robolectric.dependency.repo.url", "file:///home/appuser/.m2/repository")
+  systemProperty("robolectric.dependency.repo.id", "local")
+}

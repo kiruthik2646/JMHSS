@@ -43,12 +43,16 @@ enum class AccountStatus {
 enum class AppLanguage(val code: String, val label: String, val nativeName: String) {
   ENGLISH("en", "English", "English"),
   TAMIL("ta", "Tamil", "தமிழ்"),
-  HINDI("hi", "Hindi", "हिन्दी");
+  MALAYALAM("ml", "Malayalam", "മലയാളം"),
+  HINDI("hi", "Hindi", "हिन्दी"),
+  TELUGU("te", "Telugu", "తెలుగు"),
+  KANNADA("kn", "Kannada", "ಕನ್ನಡ");
 
   companion object {
-    fun fromCode(code: String): AppLanguage = entries.firstOrNull { it.code == code } ?: ENGLISH
+    fun fromCode(code: String): AppLanguage = entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: ENGLISH
   }
 }
+
 
 data class ChildRegistrationData(
   val name: String = "",
@@ -58,8 +62,19 @@ data class ChildRegistrationData(
   val section: String = "A",
   val gender: String = "Male", // "Male" or "Female"
   val usesSchoolVan: Boolean = true,
+  val vanName: String = "", // e.g. "Van 01 - Palladam Route"
   val vanStop: String = "Ammapet Main Road"
 )
+
+object SchoolConstants {
+  const val SCHOOL_NAME = "Jayanthi Matriculation Higher Secondary School"
+  const val MOTTO = "Duty, Discipline, Dignity"
+  const val AFFILIATION = "Private Unaided (Recognized Matriculation Board of Tamil Nadu)"
+  const val CAMPUS_ADDRESS = "Jayanthi Gardens, Arulpuram, Palladam Road, Tiruppur, Tamil Nadu, India, Pincode: 641605"
+  const val CONTACT_PHONE = "+91 421 224 5890"
+  const val CONTACT_MOBILE = "+91 94440 55667"
+  const val CONTACT_EMAIL = "info@jayanthimatric.edu.in"
+}
 
 @IgnoreExtraProperties
 data class UserProfile(
@@ -67,18 +82,24 @@ data class UserProfile(
   val name: String = "",
   val email: String = "",
   val phone: String = "",
+  val dob: String = "", // Format: "YYYY-MM-DD" e.g. "1988-06-15"
   val admissionNo: String = "",
   val role: String = UserRole.PARENT.name,
   val status: String = AccountStatus.APPROVED.name,
   val linkedStudentIds: List<String> = emptyList(),
   val assignedClasses: List<String> = emptyList(),
   val assignedRouteId: String = "",
+  val usesSchoolVan: Boolean = false,
+  val vanName: String = "",
   val language: String = "en",
   val classTeacherFor: String = "", // e.g. "10-A"
   val subjectSpecialization: String = "", // e.g. "Mathematics", "Science"
   val subjectClasses: List<String> = emptyList(), // e.g. ["9-A", "9-B", "10-A", "10-B", "11-A"]
   val isAlsoParent: Boolean = false, // Dual capability: Staff + Parent (e.g. Teacher + Parent, Driver + Parent, Staff + Parent)
+  val classSubjectsMap: Map<String, String> = emptyMap(), // Specific subject taught per class e.g. ["10-A" -> "Mathematics", "9-B" -> "Physics"]
   val compositeRoleTitle: String = "", // e.g. "Class Teacher + Subject Teacher + Parent"
+  val customRoleTitle: String = "", // Custom typed role e.g. "Librarian", "PET Master", "Hostel Warden"
+  val permissions: List<String> = emptyList(), // e.g. ["HOMEWORK_WRITE", "CIRCULAR_WRITE", "ATTENDANCE_WRITE", "BUS_MANAGE"]
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -100,7 +121,40 @@ data class UserProfile(
     get() = AppLanguage.fromCode(language)
 
   val effectiveRoleTitle: String
-    get() = if (compositeRoleTitle.isNotBlank()) compositeRoleTitle else userRole.displayName
+    get() = when {
+      customRoleTitle.isNotBlank() -> customRoleTitle
+      compositeRoleTitle.isNotBlank() -> compositeRoleTitle
+      else -> userRole.displayName
+    }
+
+  fun isBirthdayToday(targetMmDd: String = ""): Boolean {
+    if (dob.isBlank()) return false
+    val todayMmDd = if (targetMmDd.isNotBlank()) targetMmDd else {
+      java.text.SimpleDateFormat("MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
+    }
+    return try {
+      if (dob.contains("-")) {
+        val parts = dob.split("-")
+        if (parts.size == 3) "${parts[1]}-${parts[2]}" == todayMmDd else dob == todayMmDd
+      } else false
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  fun hasPermission(permission: String): Boolean {
+    if (userRole == UserRole.PRINCIPAL || userRole == UserRole.CORRESPONDENT) return true
+    if (permissions.isEmpty()) {
+      return when (permission) {
+        "HOMEWORK_WRITE" -> userRole == UserRole.TEACHER
+        "CIRCULAR_WRITE" -> userRole == UserRole.TEACHER || userRole == UserRole.MANAGEMENT
+        "ATTENDANCE_WRITE" -> userRole == UserRole.TEACHER
+        "BUS_MANAGE" -> userRole == UserRole.DRIVER || userRole == UserRole.MANAGEMENT
+        else -> true
+      }
+    }
+    return permissions.contains(permission)
+  }
 
   val allTeachingClasses: List<String>
     get() {
@@ -137,7 +191,12 @@ data class Student(
     get() = gender.equals("Male", ignoreCase = true) || gender.equals("Boy", ignoreCase = true)
 
   val gradeLevel: String
-    get() = "Grade $grade"
+    get() = when {
+      grade.equals("Pre-KG", ignoreCase = true) -> "Pre-Kindergarten"
+      grade.equals("LKG", ignoreCase = true) -> "Lower Kindergarten (LKG)"
+      grade.equals("UKG", ignoreCase = true) -> "Upper Kindergarten (UKG)"
+      else -> "Grade $grade"
+    }
 
   fun isBirthdayToday(currentMonthDay: String): Boolean {
     // currentMonthDay format "MM-DD", dob ends with "MM-DD"
@@ -250,18 +309,32 @@ data class VanStopCoordinate(
 
 object SalemTransportLocations {
   val STOPS: Map<String, VanStopCoordinate> = mapOf(
+    // Tiruppur Campus & Environs (Jayanthi Gardens, Arulpuram, Palladam Road)
+    "JMHSS Campus" to VanStopCoordinate("JMHSS Campus", 11.0545, 77.3482, 500.0, "Jayanthi Gardens, Palladam Road"),
+    "Jayanthi Gardens" to VanStopCoordinate("Jayanthi Gardens", 11.0545, 77.3482, 500.0, "School Main Gate Entrance"),
+    "Arulpuram Bus Stop" to VanStopCoordinate("Arulpuram Bus Stop", 11.0421, 77.3315, 500.0, "Near Arulpuram Junction"),
+    "Palladam Road Junction" to VanStopCoordinate("Palladam Road Junction", 10.9985, 77.2912, 500.0, "Palladam Highway Entry"),
+    "Veerapandi Ring Road" to VanStopCoordinate("Veerapandi Ring Road", 11.0645, 77.3410, 500.0, "Veerapandi Main Arch"),
+    "Tiruppur Old Bus Stand" to VanStopCoordinate("Tiruppur Old Bus Stand", 11.1085, 77.3411, 500.0, "Town Railway Station Link"),
+    "Kangeyam Road" to VanStopCoordinate("Kangeyam Road", 11.0920, 77.3620, 500.0, "Kangeyam Road Signal"),
+    "Van 01 Stop" to VanStopCoordinate("Van 01 Stop", 11.0421, 77.3315, 500.0, "Arulpuram Palladam Sector"),
+    "Van 02 Stop" to VanStopCoordinate("Van 02 Stop", 11.0645, 77.3410, 500.0, "Veerapandi Sector"),
+    "Van 04 Stop" to VanStopCoordinate("Van 04 Stop", 10.9985, 77.2912, 500.0, "Palladam Route Sector"),
+    // Historical backward-compatibility keys
     "Salem Old Bus Stand" to VanStopCoordinate("Salem Old Bus Stand", 11.6583, 78.1585, 500.0, "Town Railway Station Link"),
     "Ammapet Main Road" to VanStopCoordinate("Ammapet Main Road", 11.6540, 78.1720, 500.0, "Near Mariamman Temple Arch"),
     "Ponnammapet Gate" to VanStopCoordinate("Ponnammapet Gate", 11.6590, 78.1810, 500.0, "Ponnammapet Railway Crossing"),
     "Ayothiyapattinam" to VanStopCoordinate("Ayothiyapattinam", 11.6620, 78.1980, 500.0, "Harur Bypass Road"),
-    "JMHSS Campus" to VanStopCoordinate("JMHSS Campus", 11.6680, 78.1920, 500.0, "School Main Gate Entrance"),
     "Hasthampatti" to VanStopCoordinate("Hasthampatti", 11.6780, 78.1520, 500.0, "Hasthampatti Roundana"),
     "Fairlands" to VanStopCoordinate("Fairlands", 11.6720, 78.1560, 500.0, "Fairlands Main Road"),
     "Gorimedu" to VanStopCoordinate("Gorimedu", 11.6750, 78.1750, 500.0, "Govt Arts College Area")
   )
 
   fun getCoordinatesForStop(stopName: String): Pair<Double, Double> {
-    val stop = STOPS[stopName] ?: STOPS["Ammapet Main Road"]!!
+    val stop = STOPS[stopName]
+      ?: STOPS.entries.find { stopName.contains(it.key, ignoreCase = true) }?.value
+      ?: STOPS["Arulpuram Bus Stop"]
+      ?: STOPS["Ammapet Main Road"]!!
     return Pair(stop.latitude, stop.longitude)
   }
 }
@@ -271,13 +344,14 @@ data class VanRoute(
   @DocumentId val id: String = "",
   val routeNumber: String = "",
   val routeName: String = "",
+  val busName: String = "",
   val driverId: String = "",
   val driverName: String = "",
   val driverPhone: String = "",
   val vehicleNumber: String = "",
   val isActive: Boolean = false,
-  val currentLat: Double = 11.6643, // Default Salem / TN coordinates
-  val currentLng: Double = 78.1460,
+  val currentLat: Double = 11.0545, // Tiruppur / Tamil Nadu coordinates
+  val currentLng: Double = 77.3482,
   val speedKmh: Int = 0,
   val nextStop: String = "",
   val stops: List<String> = emptyList(),
@@ -287,13 +361,24 @@ data class VanRoute(
   val tripId: String = "trip-default",
   val headingDegrees: Float = 45f,
   val lastUpdated: Long = System.currentTimeMillis()
-)
+) {
+  val displayBusName: String
+    get() = busName.ifBlank { routeName.ifBlank { routeNumber } }
+}
 
 enum class NoticeCategory {
   CIRCULAR,
   EVENT,
   HOLIDAY,
-  EXAM
+  EXAM;
+
+  val displayName: String
+    get() = when (this) {
+      CIRCULAR -> "General Circular"
+      EVENT -> "School Event"
+      HOLIDAY -> "Holiday Notice"
+      EXAM -> "Exam Schedule"
+    }
 }
 
 @IgnoreExtraProperties
@@ -303,6 +388,7 @@ data class SchoolNotice(
   val content: String = "",
   val category: String = NoticeCategory.CIRCULAR.name,
   val targetAudience: String = "ALL", // "ALL", "PARENTS", "TEACHERS"
+  val targetClasses: List<String> = emptyList(), // e.g. ["Pre-KG", "LKG", "UKG", "10-A", "10-B"] or empty for all
   val authorName: String = "School Office",
   val authorRole: String = "MANAGEMENT",
   val date: String = "",
@@ -314,55 +400,141 @@ data class SchoolNotice(
     } catch (_: Exception) {
       NoticeCategory.CIRCULAR
     }
+
+  fun isForClass(cls: String): Boolean {
+    if (targetClasses.isEmpty() || targetClasses.contains("All") || targetClasses.contains("ALL")) return true
+    return targetClasses.any { it.equals(cls, ignoreCase = true) || cls.startsWith(it, ignoreCase = true) }
+  }
+}
+
+@IgnoreExtraProperties
+data class HomeworkAssignment(
+  @DocumentId val id: String = "",
+  val title: String = "",
+  val subject: String = "",
+  val description: String = "",
+  val targetClasses: List<String> = emptyList(), // e.g. ["Pre-KG", "LKG", "UKG", "1-A", "10-A"] or ["All"]
+  val teacherId: String = "",
+  val teacherName: String = "",
+  val assignedDate: String = "",
+  val dueDate: String = "",
+  val priority: String = MessagePriority.NORMAL.name,
+  val aiGeneratedAssistance: String = "",
+  val timestamp: Long = System.currentTimeMillis()
+) {
+  fun isForClass(cls: String): Boolean {
+    if (targetClasses.isEmpty() || targetClasses.contains("All") || targetClasses.contains("ALL")) return true
+    return targetClasses.any { it.equals(cls, ignoreCase = true) || cls.startsWith(it, ignoreCase = true) }
+  }
 }
 
 object SchoolLanguageStrings {
   fun appTitle(lang: AppLanguage) = when (lang) {
     AppLanguage.ENGLISH -> "Jayanthi Matric Hr. Sec. School"
     AppLanguage.TAMIL -> "ஜெயந்தி மெட்ரிக் மேல்நிலைப் பள்ளி"
+    AppLanguage.MALAYALAM -> "ജയന്തി മെട്രിക് ഹയർ സെക്കൻഡറി സ്കൂൾ"
     AppLanguage.HINDI -> "जयंती मैट्रिक उच्च माध्यमिक विद्यालय"
+    AppLanguage.TELUGU -> "జయంతి మెట్రిక్ హయ్యర్ సెకండరీ స్కూల్"
+    AppLanguage.KANNADA -> "ಜಯಂತಿ ಮೆಟ್ರಿಕ್ ಹೈಯರ್ ಸೆಕೆಂಡರಿ ಶಾಲೆ"
   }
 
   fun tagline(lang: AppLanguage) = when (lang) {
     AppLanguage.ENGLISH -> "Tirupur - 5 • Duty • Discipline • Dignity"
     AppLanguage.TAMIL -> "திருப்பூர் - 5 • கடமை • ஒழுக்கம் • கண்ணியம்"
+    AppLanguage.MALAYALAM -> "തിരുപ്പൂർ - 5 • കടമ • അച്ചടക്കം • അന്തസ്സ്"
     AppLanguage.HINDI -> "तिरुपूर - 5 • कर्तव्य • अनुशासन • प्रतिष्ठा"
+    AppLanguage.TELUGU -> "తిరుపూర్ - 5 • కర్తవ్యం • క్రమశిక్షణ • గౌరవం"
+    AppLanguage.KANNADA -> "ತಿರುಪುರ್ - 5 • ಕರ್ತವ್ಯ • ಶಿಸ್ತು • ಘನತೆ"
   }
 
   fun signIn(lang: AppLanguage) = when (lang) {
     AppLanguage.ENGLISH -> "Sign In"
     AppLanguage.TAMIL -> "உள்நுழைக"
+    AppLanguage.MALAYALAM -> "ലോഗിൻ ചെയ്യുക"
     AppLanguage.HINDI -> "साइन इन"
+    AppLanguage.TELUGU -> "సైన్ ఇన్"
+    AppLanguage.KANNADA -> "ಸೈನ್ ಇನ್"
   }
 
   fun newRegistration(lang: AppLanguage) = when (lang) {
     AppLanguage.ENGLISH -> "New Registration"
     AppLanguage.TAMIL -> "புதிய பதிவு"
+    AppLanguage.MALAYALAM -> "പുതിയ രജിസ്ട്രേഷൻ"
     AppLanguage.HINDI -> "नया पंजीकरण"
+    AppLanguage.TELUGU -> "కొత్త నమోదు"
+    AppLanguage.KANNADA -> "ಹೊಸ ನೋಂದಣಿ"
   }
 
   fun startTrip(lang: AppLanguage) = when (lang) {
     AppLanguage.ENGLISH -> "START TRIP (Live GPS)"
     AppLanguage.TAMIL -> "பயணத்தை தொடங்கு (நேரலை GPS)"
+    AppLanguage.MALAYALAM -> "യാത്ര ആരംഭിക്കുക (തത്സമയ GPS)"
     AppLanguage.HINDI -> "यात्रा शुरू करें (लाइव जीपीएस)"
+    AppLanguage.TELUGU -> "ప్రయాణం ప్రారంభించండి (లైవ్ GPS)"
+    AppLanguage.KANNADA -> "ಪ್ರಯಾಣ ಪ್ರಾರಂಭಿಸಿ (ಲೈವ್ ಜಿಪಿಎಸ್)"
   }
 
   fun endTrip(lang: AppLanguage) = when (lang) {
     AppLanguage.ENGLISH -> "END TRIP (At School)"
     AppLanguage.TAMIL -> "பயணத்தை முடி (பள்ளி வந்தடைந்தது)"
+    AppLanguage.MALAYALAM -> "യാത്ര അവസാനിപ്പിക്കുക (സ്കൂളിൽ എത്തി)"
     AppLanguage.HINDI -> "यात्रा समाप्त करें (स्कूल पहुंचे)"
+    AppLanguage.TELUGU -> "ప్రయాణం ముగించండి (పాఠశాలకు చేరింది)"
+    AppLanguage.KANNADA -> "ಪ್ರಯಾಣ ಮುಗಿಸಿ (ಶಾಲೆ ತಲುಪಿದೆ)"
   }
 
   fun privateTransportTitle(lang: AppLanguage) = when (lang) {
     AppLanguage.ENGLISH -> "Private / Self Commute"
     AppLanguage.TAMIL -> "சொந்த வாகனம் / நடைப் பயணம்"
+    AppLanguage.MALAYALAM -> "സ്വകാര്യ വാഹനം / സ്വന്തം യാത്ര"
     AppLanguage.HINDI -> "निजी / स्वयं का साधन"
+    AppLanguage.TELUGU -> "వ్యక్తిగత ప్రయాణం"
+    AppLanguage.KANNADA -> "ಸ್ವಂತ ಸಾರಿಗೆ / ನಡಿಗೆ"
   }
 
   fun privateTransportDesc(lang: AppLanguage, studentName: String) = when (lang) {
     AppLanguage.ENGLISH -> "$studentName is not enrolled in the JMHSS School Van service. Commute is managed privately by parents."
     AppLanguage.TAMIL -> "$studentName பள்ளி வேன் சேவையில் பதிவு செய்யப்படவில்லை. பெற்றோரால் சொந்தமாக அழைத்து வரப்படுகிறார்."
+    AppLanguage.MALAYALAM -> "$studentName സ്കൂൾ വാൻ സർവീസിൽ ചേർന്നിട്ടില്ല. രക്ഷിതാക്കൾ സ്വന്തമായി യാത്ര ക്രമീകരിക്കുന്നു."
     AppLanguage.HINDI -> "$studentName स्कूल वैन सेवा में नामांकित नहीं हैं। आवागमन माता-पिता द्वारा निजी तौर पर किया जाता है।"
+    AppLanguage.TELUGU -> "$studentName స్కూల్ వ్యాన్ సర్వీస్‌లో నమోదు కాలేదు. తల్లిదండ్రులు వ్యక్తిగతంగా చూసుకుంటారు."
+    AppLanguage.KANNADA -> "$studentName ಶಾಲಾ ವ್ಯಾನ್ ಸೇವೆಯಲ್ಲಿ ನೋಂದಾಯಿಸಿಲ್ಲ. ಪೋಷಕರು ಸ್ವಂತವಾಗಿ ಕರೆದೊಯ್ಯುತ್ತಾರೆ."
+  }
+
+  fun settings(lang: AppLanguage) = when (lang) {
+    AppLanguage.ENGLISH -> "Settings"
+    AppLanguage.TAMIL -> "அமைப்புகள்"
+    AppLanguage.MALAYALAM -> "ക്രമീകരണങ്ങൾ"
+    AppLanguage.HINDI -> "सेटिंग्स"
+    AppLanguage.TELUGU -> "సెట్టింగ్‌లు"
+    AppLanguage.KANNADA -> "ಸೆಟ್ಟಿಂಗ್‌ಗಳು"
+  }
+
+  fun deleteAccount(lang: AppLanguage) = when (lang) {
+    AppLanguage.ENGLISH -> "Delete Account"
+    AppLanguage.TAMIL -> "கணக்கை நீக்கு"
+    AppLanguage.MALAYALAM -> "അക്കൗണ്ട് ഇല്ലാതാക്കുക"
+    AppLanguage.HINDI -> "खाता हटाएं"
+    AppLanguage.TELUGU -> "ఖాతాను తొలగించండి"
+    AppLanguage.KANNADA -> "ಖಾತೆಯನ್ನು ಅಳಿಸಿ"
+  }
+
+  fun homework(lang: AppLanguage) = when (lang) {
+    AppLanguage.ENGLISH -> "Homework & Assignments"
+    AppLanguage.TAMIL -> "வீட்டுப்பாடம் & பணிகள்"
+    AppLanguage.MALAYALAM -> "ഹോംവർക്ക് & അസൈൻമെന്റുകൾ"
+    AppLanguage.HINDI -> "गृहकार्य और असाइनमेंट"
+    AppLanguage.TELUGU -> "హోంవర్క్ & అసైన్‌మెంట్లు"
+    AppLanguage.KANNADA -> "ಮನೆಕೆಲಸ ಮತ್ತು ನಿಯೋಜನೆಗಳು"
+  }
+
+  fun circulars(lang: AppLanguage) = when (lang) {
+    AppLanguage.ENGLISH -> "Circulars & Notices"
+    AppLanguage.TAMIL -> "சுற்றறிக்கைகள் & அறிவிப்புகள்"
+    AppLanguage.MALAYALAM -> "സർക്കുലറുകളും അറിയിപ്പുകളും"
+    AppLanguage.HINDI -> "परिपत्र और नोटिस"
+    AppLanguage.TELUGU -> "సర్క్యులర్లు & నోటీసులు"
+    AppLanguage.KANNADA -> "ಸುತ್ತೋಲೆಗಳು ಮತ್ತು ಸೂಚನೆಗಳು"
   }
 }
 
@@ -462,4 +634,18 @@ data class StaffContact(
   val subjects: String = "",
   val availableTime: String = "08:30 AM - 04:30 PM",
   val isPrimaryClassTeacher: Boolean = false
+)
+
+@IgnoreExtraProperties
+data class AccountCreationLog(
+  @DocumentId val id: String = "",
+  val timestamp: Long = System.currentTimeMillis(),
+  val formattedDate: String = "",
+  val name: String = "",
+  val phone: String = "",
+  val email: String = "",
+  val role: String = "",
+  val admissionNo: String = "",
+  val details: String = "",
+  val status: String = "PENDING"
 )

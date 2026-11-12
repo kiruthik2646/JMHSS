@@ -30,6 +30,7 @@ class JmhssFirebaseMessagingService : FirebaseMessagingService() {
     const val CHANNEL_ANNOUNCEMENTS = "jmhss_announcements_channel"
     const val CHANNEL_BUS_ARRIVAL = "jmhss_bus_arrival_channel"
     const val CHANNEL_ATTENDANCE = "jmhss_attendance_channel"
+    const val CHANNEL_HOMEWORK = "jmhss_homework_channel"
 
     /**
      * Initializes all required Android notification channels for the school app.
@@ -43,7 +44,7 @@ class JmhssFirebaseMessagingService : FirebaseMessagingService() {
           "School Announcements & Circulars",
           NotificationManager.IMPORTANCE_HIGH
         ).apply {
-          description = "Urgent school announcements, circulars, and exam notifications"
+          description = "Urgent school announcements, circulars for all roles"
           enableVibration(true)
         }
 
@@ -52,7 +53,7 @@ class JmhssFirebaseMessagingService : FirebaseMessagingService() {
           "Bus Arrival & Van GPS Alerts",
           NotificationManager.IMPORTANCE_HIGH
         ).apply {
-          description = "School van 500m geofence alerts, bus stop arrival, and campus trip status"
+          description = "School van tracking alerts for students and parents riding that van"
           enableVibration(true)
         }
 
@@ -61,13 +62,117 @@ class JmhssFirebaseMessagingService : FirebaseMessagingService() {
           "Student Attendance Updates",
           NotificationManager.IMPORTANCE_HIGH
         ).apply {
-          description = "Daily morning attendance records, absence alerts, and late arrival notices"
+          description = "Daily morning attendance records and absence alerts"
+          enableVibration(true)
+        }
+
+        val homeworkChannel = NotificationChannel(
+          CHANNEL_HOMEWORK,
+          "Homework & Assignments",
+          NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+          description = "New homework notifications for particular classes"
           enableVibration(true)
         }
 
         manager.createNotificationChannel(announcementsChannel)
         manager.createNotificationChannel(busChannel)
         manager.createNotificationChannel(attendanceChannel)
+        manager.createNotificationChannel(homeworkChannel)
+      }
+    }
+
+    /**
+     * Dispatches a push notification for a school circular to all roles or selected classes.
+     */
+    fun sendCircularPushNotification(
+      context: Context,
+      title: String,
+      content: String,
+      targetClasses: List<String> = emptyList()
+    ) {
+      createNotificationChannels(context)
+      val classScope = if (targetClasses.isEmpty() || targetClasses.contains("All")) "All Classes" else targetClasses.joinToString(", ")
+      val notificationTitle = "📢 Circular: $title"
+      val notificationBody = "[$classScope] $content"
+      dispatchNativeNotification(context, notificationTitle, notificationBody, CHANNEL_ANNOUNCEMENTS, 31000)
+    }
+
+    /**
+     * Dispatches a push notification for homework to students and parents of a particular class.
+     */
+    fun sendHomeworkPushNotification(
+      context: Context,
+      title: String,
+      subject: String,
+      targetClasses: List<String>,
+      dueDate: String
+    ) {
+      createNotificationChannels(context)
+      val classesStr = targetClasses.ifEmpty { listOf("Class") }.joinToString(", ")
+      val notificationTitle = "📝 Homework Assigned: $subject ($classesStr)"
+      val notificationBody = "$title • Due: $dueDate"
+      dispatchNativeNotification(context, notificationTitle, notificationBody, CHANNEL_HOMEWORK, 32000)
+    }
+
+    /**
+     * Dispatches a school van notification to parents and drivers on that particular van.
+     */
+    fun sendVanAlertNotification(
+      context: Context,
+      vanName: String,
+      alertMessage: String,
+      routeId: String = ""
+    ) {
+      createNotificationChannels(context)
+      val notificationTitle = "🚌 School Van Alert: $vanName"
+      val notificationBody = alertMessage
+      dispatchNativeNotification(context, notificationTitle, notificationBody, CHANNEL_BUS_ARRIVAL, 33000 + (routeId.hashCode().let { if (it < 0) -it else it } % 1000))
+    }
+
+    private fun dispatchNativeNotification(
+      context: Context,
+      title: String,
+      body: String,
+      channelId: String,
+      baseId: Int
+    ) {
+      try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          if (androidx.core.content.ContextCompat.checkSelfPermission(
+              context,
+              android.Manifest.permission.POST_NOTIFICATIONS
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+          ) {
+            return
+          }
+        }
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+          context,
+          baseId,
+          intent,
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, channelId)
+          .setSmallIcon(R.drawable.school_logo)
+          .setContentTitle(title)
+          .setContentText(body)
+          .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+          .setPriority(NotificationCompat.PRIORITY_HIGH)
+          .setAutoCancel(true)
+          .setColor(0xFF800020.toInt())
+          .setContentIntent(pendingIntent)
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(baseId + (System.currentTimeMillis() % 1000).toInt(), builder.build())
+      } catch (e: Exception) {
+        Log.w(TAG, "Failed to dispatch native notification: ${e.message}")
       }
     }
   }

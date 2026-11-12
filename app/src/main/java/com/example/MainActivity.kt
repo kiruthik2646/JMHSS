@@ -8,6 +8,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.runtime.LaunchedEffect
 import com.example.service.BirthdayNotificationHelper
 import com.example.service.StudentBirthdayBackgroundService
+import com.example.ui.settings.SettingsScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -107,6 +109,7 @@ class MainActivity : ComponentActivity() {
     JmhssFirebaseMessagingService.createNotificationChannels(this)
     BirthdayNotificationHelper.ensureNotificationChannel(this)
     StudentBirthdayBackgroundService.startService(this)
+    viewModel.sendFirstGeminiRequest()
 
     try {
       FirebaseMessaging.getInstance().subscribeToTopic("school_announcements")
@@ -144,6 +147,8 @@ fun JmhssApp(
   val vanRoutes by viewModel.vanRoutes.collectAsStateWithLifecycle()
   val notices by viewModel.notices.collectAsStateWithLifecycle()
   val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+  val accountCreationLogs by viewModel.accountCreationLogs.collectAsStateWithLifecycle()
+  val teacherAttendance by viewModel.teacherAttendance.collectAsStateWithLifecycle()
   val progressReports by viewModel.progressReports.collectAsStateWithLifecycle()
   val examSchedules by viewModel.examSchedules.collectAsStateWithLifecycle()
   val gradeAnnouncements by viewModel.gradeAnnouncements.collectAsStateWithLifecycle()
@@ -152,6 +157,7 @@ fun JmhssApp(
   val isOfflineMode by viewModel.isOfflineMode.collectAsStateWithLifecycle()
   val cachedTripEvents by viewModel.cachedTripEvents.collectAsStateWithLifecycle()
   val pendingSyncCount by viewModel.pendingSyncCount.collectAsStateWithLifecycle()
+  val homework by viewModel.homework.collectAsStateWithLifecycle()
 
   // Gemini AI States
   val aiInsightState by viewModel.aiInsightState.collectAsStateWithLifecycle()
@@ -162,6 +168,7 @@ fun JmhssApp(
   var selectedStudentForAiInsights by remember { mutableStateOf<Student?>(null) }
 
   var showNotificationsSheet by remember { mutableStateOf(false) }
+  var showSettingsScreen by remember { mutableStateOf(false) }
 
   val notificationPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
@@ -227,7 +234,7 @@ fun JmhssApp(
           Toast.makeText(context, "Invalid credentials for ${role.displayName}", Toast.LENGTH_SHORT).show()
         }
       },
-      onRegister = { name, phone, email, admissionNo, role, assignedClass, lang, children, driverVan, classTeacherFor, subjectSpecialization, subjectClasses ->
+      onRegister = { name, phone, email, admissionNo, role, assignedClass, lang, children, driverVan, classTeacherFor, subjectSpecialization, subjectClasses, customRole, dob, usesSchoolVan, vanName, isAlsoParent ->
         viewModel.register(
           name = name,
           phone = phone,
@@ -240,15 +247,16 @@ fun JmhssApp(
           driverVanDetails = driverVan,
           classTeacherFor = classTeacherFor,
           subjectSpecialization = subjectSpecialization,
-          subjectClasses = subjectClasses
+          subjectClasses = subjectClasses,
+          customRole = customRole,
+          dob = dob,
+          usesSchoolVan = usesSchoolVan,
+          vanName = vanName,
+          isAlsoParent = isAlsoParent
         )
-        Toast.makeText(context, "Registration submitted to Principal for role verification!", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "Registration submitted for verification!", Toast.LENGTH_LONG).show()
       },
-      onGoogleSignIn = { launchGoogleSignIn() },
-      onQuickDemoSwitch = { role ->
-        viewModel.loginWithRole(role)
-        Toast.makeText(context, "Signed in as ${role.displayName}", Toast.LENGTH_SHORT).show()
-      }
+      onGoogleSignIn = { launchGoogleSignIn() }
     )
     return
   }
@@ -265,6 +273,7 @@ fun JmhssApp(
         currentLanguage = currentLanguage,
         onChangeLanguage = { viewModel.setLanguage(it) },
         onOpenNotifications = { showNotificationsSheet = true },
+        onOpenSettings = { showSettingsScreen = true },
         onSignOut = {
           viewModel.signOut()
           Toast.makeText(context, "Signed out successfully", Toast.LENGTH_SHORT).show()
@@ -277,8 +286,26 @@ fun JmhssApp(
         .fillMaxSize()
         .padding(innerPadding)
     ) {
-      // If user registration is pending Principal approval
-      if (activeUser.accountStatus == AccountStatus.PENDING) {
+      if (showSettingsScreen) {
+        BackHandler { showSettingsScreen = false }
+        val parentChildren = students.filter { activeUser.linkedStudentIds.contains(it.id) || it.parentPhone == activeUser.phone }
+        SettingsScreen(
+          user = activeUser,
+          currentLanguage = currentLanguage,
+          children = parentChildren,
+          onUpdateChildTransport = { studentId, usesVan, vanName ->
+            viewModel.updateChildTransport(studentId, usesVan, vanName)
+            Toast.makeText(context, "Transport mode updated successfully", Toast.LENGTH_SHORT).show()
+          },
+          onLanguageChange = { viewModel.setLanguage(it) },
+          onDeleteAccount = { userId ->
+            viewModel.deleteAccount(userId)
+            showSettingsScreen = false
+            Toast.makeText(context, "Account permanently removed from system", Toast.LENGTH_SHORT).show()
+          },
+          onBack = { showSettingsScreen = false }
+        )
+      } else if (activeUser.accountStatus == AccountStatus.PENDING) {
         PendingApprovalScreen(
           user = activeUser,
           onSwitchToDemo = { role -> viewModel.loginWithRole(role) },
@@ -369,6 +396,7 @@ fun JmhssApp(
                 examMarks = examMarks,
                 leaves = leaves,
                 notices = notices,
+                homework = homework,
                 progressReports = progressReports,
                 examSchedules = examSchedules,
                 announcements = gradeAnnouncements,
@@ -421,6 +449,7 @@ fun JmhssApp(
               examMarks = examMarks,
               leaves = leaves,
               notices = notices,
+              homework = homework,
               progressReports = progressReports,
               examSchedules = examSchedules,
               announcements = gradeAnnouncements,
@@ -469,6 +498,9 @@ fun JmhssApp(
               leaves = leaves,
               progressReports = progressReports,
               gradeAnnouncements = gradeAnnouncements,
+              homework = homework,
+              notices = notices,
+              examMarks = examMarks,
               onMarkAttendance = { studentId, status, reason ->
                 viewModel.markAttendance(studentId, status, reason)
               },
@@ -499,6 +531,38 @@ fun JmhssApp(
                   senderRole = activeUser.userRole
                 )
                 Toast.makeText(context, "Grade announcement broadcast dispatched!", Toast.LENGTH_SHORT).show()
+              },
+              onAssignHomework = { title, subject, desc, targetClasses, dueDate, priority, aiAssistance ->
+                viewModel.assignHomework(
+                  title = title,
+                  subject = subject,
+                  description = desc,
+                  targetClasses = targetClasses,
+                  dueDate = dueDate,
+                  priority = priority,
+                  aiAssistance = aiAssistance
+                )
+                Toast.makeText(context, "Homework assigned for ${targetClasses.joinToString()}!", Toast.LENGTH_SHORT).show()
+              },
+              onDeleteHomework = { homeworkId ->
+                viewModel.deleteHomework(homeworkId)
+                Toast.makeText(context, "Homework assignment removed", Toast.LENGTH_SHORT).show()
+              },
+              onPublishNotice = { title, content, category, audience, targetClasses ->
+                viewModel.publishNotice(
+                  title = title,
+                  content = content,
+                  category = category,
+                  audience = audience,
+                  targetClasses = targetClasses
+                )
+                Toast.makeText(context, "Circular published to ${targetClasses.ifEmpty { listOf("All") }.joinToString()}!", Toast.LENGTH_SHORT).show()
+              },
+              onDraftCircularWithAi = { topic, audience, details, onResult ->
+                viewModel.draftCircularWithAi(topic, audience, details, onResult)
+              },
+              onUpdateTeacherAssignments = { isCt, ctClass, subjClasses, subjMap ->
+                viewModel.updateTeacherAssignments(activeUser.id, isCt, ctClass, subjClasses, subjMap)
               }
             )
           }
@@ -554,6 +618,9 @@ fun JmhssApp(
               attendanceRecords = attendanceRecords,
               leaves = leaves,
               vanRoutes = vanRoutes,
+              teacherAttendance = teacherAttendance,
+              accountCreationLogs = accountCreationLogs,
+              onToggleTeacherAttendance = { viewModel.toggleTeacherAttendance(it) },
               onApproveUser = { userId, role ->
                 viewModel.approveRegistration(userId, role)
                 Toast.makeText(context, "Account approved and role assigned!", Toast.LENGTH_SHORT).show()
@@ -581,8 +648,43 @@ fun JmhssApp(
                 )
                 Toast.makeText(context, "User role reassigned by Principal Dr. Senthil Kumar!", Toast.LENGTH_SHORT).show()
               },
+              onUpdateUserDetails = { userId, name, phone, email, admNo, role, customRoleTitle, perms, classes, routeId ->
+                viewModel.updateUserDetails(
+                  userId = userId,
+                  name = name,
+                  phone = phone,
+                  email = email,
+                  admissionNo = admNo,
+                  role = role,
+                  customRoleTitle = customRoleTitle,
+                  permissions = perms,
+                  assignedClasses = classes,
+                  assignedRouteId = routeId
+                )
+                Toast.makeText(context, "User details updated by Principal!", Toast.LENGTH_SHORT).show()
+              },
+              onDeleteUser = { userId ->
+                viewModel.deleteAccount(userId)
+                Toast.makeText(context, "User account removed from system", Toast.LENGTH_SHORT).show()
+              },
               onSimulateVanProgress = { routeId ->
                 viewModel.advanceTripStop(routeId)
+              },
+              notices = notices,
+              onPublishNotice = { title, content, category, audience, targetClasses ->
+                viewModel.publishNotice(title, content, category, audience, targetClasses)
+                Toast.makeText(context, "Circular push broadcast dispatched to $audience!", Toast.LENGTH_SHORT).show()
+              },
+              onAssignHomework = { title, subject, desc, targetClasses, dueDate, priority ->
+                viewModel.assignHomework(title, subject, desc, targetClasses, dueDate, priority)
+                Toast.makeText(context, "Homework notification dispatched for ${targetClasses.joinToString()}!", Toast.LENGTH_SHORT).show()
+              },
+              onDispatchVanDelay = { routeId, delayMessage ->
+                viewModel.dispatchVanDelayNotification(routeId, delayMessage)
+                Toast.makeText(context, "Transport delay push alert dispatched to route passengers!", Toast.LENGTH_SHORT).show()
+              },
+              onAiDraftRequest = { prompt, onComplete ->
+                viewModel.draftCircularWithAi(prompt, "School Community", "Official Update", onComplete)
               }
             )
           }
@@ -593,8 +695,10 @@ fun JmhssApp(
               notices = notices,
               gradeAnnouncements = gradeAnnouncements,
               examSchedules = examSchedules,
+              vanRoutes = vanRoutes,
+              students = students,
               onPublishNotice = { title, content, category, audience, eventDate ->
-                viewModel.publishNotice(title, content, category, audience, eventDate)
+                viewModel.publishNotice(title = title, content = content, category = category, audience = audience, eventDate = eventDate)
                 Toast.makeText(context, "Official school circular published!", Toast.LENGTH_SHORT).show()
               },
               onPublishGradeAnnouncement = { title, message, targetGrade, targetSection, priority ->
@@ -615,6 +719,14 @@ fun JmhssApp(
               },
               onDraftCircularWithAi = { topic, audience, details, onResult ->
                 viewModel.draftCircularWithAi(topic, audience, details, onResult)
+              },
+              onAssignHomework = { title, subject, desc, targetClasses, dueDate, priority ->
+                viewModel.assignHomework(title, subject, desc, targetClasses, dueDate, priority)
+                Toast.makeText(context, "Homework notification dispatched for ${targetClasses.joinToString()}!", Toast.LENGTH_SHORT).show()
+              },
+              onDispatchVanDelay = { routeId, delayMessage ->
+                viewModel.dispatchVanDelayNotification(routeId, delayMessage)
+                Toast.makeText(context, "Transport delay push alert dispatched to route passengers!", Toast.LENGTH_SHORT).show()
               }
             )
           }

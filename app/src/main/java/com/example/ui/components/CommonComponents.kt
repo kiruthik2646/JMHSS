@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Badge
@@ -109,6 +110,7 @@ fun JmhssTopBar(
   currentLanguage: AppLanguage = AppLanguage.ENGLISH,
   onChangeLanguage: (AppLanguage) -> Unit = {},
   onOpenNotifications: () -> Unit,
+  onOpenSettings: () -> Unit = {},
   onSignOut: () -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -157,7 +159,7 @@ fun JmhssTopBar(
             color = Color.White
           )
           Text(
-            text = "Tirupur-5 • ${currentUser.userRole.displayName} Portal",
+            text = "Tirupur-5 • ${currentUser.effectiveRoleTitle} Portal",
             style = MaterialTheme.typography.bodySmall,
             color = GoldAccent
           )
@@ -170,7 +172,6 @@ fun JmhssTopBar(
           shape = RoundedCornerShape(16.dp),
           color = Color.White.copy(alpha = 0.2f),
           modifier = Modifier
-            .testTag("settings_btn")
             .testTag("language_switch_btn")
             .clip(RoundedCornerShape(16.dp))
             .clickable { showLanguageDialog = true }
@@ -196,6 +197,21 @@ fun JmhssTopBar(
 
         Spacer(modifier = Modifier.width(6.dp))
 
+        // Dedicated Settings Gear Button
+        IconButton(
+          onClick = onOpenSettings,
+          modifier = Modifier.testTag("settings_btn").testTag("settings_gear_btn")
+        ) {
+          Icon(
+            imageVector = Icons.Default.Settings,
+            contentDescription = "App Settings & Account Deletion",
+            tint = Color.White,
+            modifier = Modifier.size(20.dp)
+          )
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
         // Notifications Bell
         IconButton(
           onClick = onOpenNotifications,
@@ -220,6 +236,7 @@ fun JmhssTopBar(
             )
           }
         }
+
 
         Spacer(modifier = Modifier.width(6.dp))
 

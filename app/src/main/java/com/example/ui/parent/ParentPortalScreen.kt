@@ -100,6 +100,7 @@ import com.example.ui.components.CelebratoryBirthdayBanner
 import com.example.ui.components.LeaveStatusBadge
 import com.example.ui.components.SchoolVanInteractiveMap
 import com.example.ui.components.WeeklyAttendanceTrendVisualization
+import com.example.ui.components.D3MarksTrendChart
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldContainer
 import com.example.ui.theme.SchoolMaroonContainer
@@ -124,8 +125,10 @@ fun ParentPortalScreen(
   examMarks: List<ExamMark>,
   leaves: List<LeaveApplication>,
   notices: List<SchoolNotice>,
+  homework: List<com.example.data.model.HomeworkAssignment> = emptyList(),
   progressReports: List<DigitalProgressReport> = emptyList(),
   examSchedules: List<ExamScheduleItem> = emptyList(),
+
   announcements: List<GradeAnnouncement> = emptyList(),
   staffContacts: List<StaffContact> = emptyList(),
   attendanceRecords: List<AttendanceRecord> = emptyList(),
@@ -137,6 +140,7 @@ fun ParentPortalScreen(
   onRequestAcademicInsights: (student: Student) -> Unit = {},
   onOpenStudyAssistant: () -> Unit = {},
   onDraftLeaveWithAi: (student: Student, roughReason: String, startDate: String, endDate: String, onResult: (String) -> Unit) -> Unit = { _, _, _, _, _ -> },
+  onUpdateStudentTransport: (studentId: String, usesVan: Boolean, vanName: String, vanStop: String) -> Unit = { _, _, _, _ -> },
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
@@ -151,6 +155,7 @@ fun ParentPortalScreen(
   var selectedChildIndex by remember { mutableIntStateOf(0) }
   var selectedFeatureTab by remember { mutableIntStateOf(0) }
   var showLeaveDialog by remember { mutableStateOf(false) }
+  var showChangeTransportDialog by remember { mutableStateOf(false) }
   var selectedBirthdayStudentForCard by remember { mutableStateOf<Student?>(null) }
 
   val activeChild = children.getOrNull(selectedChildIndex) ?: children.firstOrNull()
@@ -548,94 +553,117 @@ fun ParentPortalScreen(
             icon = { Icon(Icons.Default.CalendarMonth, null, modifier = Modifier.size(16.dp)) },
             modifier = Modifier.testTag("tab_parent_leaves")
           )
+          Tab(
+            selected = selectedFeatureTab == 6,
+            onClick = { selectedFeatureTab = 6 },
+            text = { Text("Homework", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+            icon = { Icon(Icons.Default.AutoAwesome, null, modifier = Modifier.size(16.dp)) },
+            modifier = Modifier.testTag("tab_parent_homework")
+          )
         }
+
 
         Spacer(modifier = Modifier.height(14.dp))
       }
 
-      // TAB 0: School Van Transport
+      // TAB 0: School Van Transport with Real-Time Google Maps Tracking & Privacy Gate
       if (selectedFeatureTab == 0) {
-        val hasAssignedVan = activeChild.vanRouteId.isNotBlank()
-        val assignedVan = if (hasAssignedVan) vanRoutes.firstOrNull { it.id == activeChild.vanRouteId } else null
+        val hasAssignedVan = activeChild.usesSchoolVan && activeChild.vanRouteId.isNotBlank()
+        val assignedVan = if (hasAssignedVan) {
+          vanRoutes.firstOrNull { it.id == activeChild.vanRouteId || it.busName.equals(activeChild.vanName, ignoreCase = true) }
+            ?: vanRoutes.firstOrNull { it.id == activeChild.vanRouteId }
+            ?: vanRoutes.firstOrNull()
+        } else null
 
         item {
-          if (assignedVan != null) {
-            SchoolVanInteractiveMap(
-              route = assignedVan,
-              onSimulateNextStop = { onSimulateVanProgress(assignedVan.id) },
-              studentPickupStop = activeChild.vanStop.ifBlank { "Ammapet Main Road" },
-              studentName = activeChild.name,
-              studentId = activeChild.id,
-              onTriggerGeofenceTestPush = { onTriggerGeofenceTestPush(assignedVan.id, activeChild.id) },
-              onSimulateBusApproaching = { onSimulateBusApproaching(assignedVan.id, activeChild.vanStop.ifBlank { "Ammapet Main Road" }) }
-            )
+          // Real-Time Google Maps School Bus Tracker with strict privacy gate
+          com.example.ui.components.SchoolBusGoogleMap(
+            student = activeChild,
+            route = assignedVan,
+            isAssignedToThisBus = hasAssignedVan && assignedVan != null,
+            onChangeBusClick = { showChangeTransportDialog = true },
+            onSimulateProgress = {
+              assignedVan?.let { onSimulateVanProgress(it.id) }
+            }
+          )
 
-            Spacer(modifier = Modifier.height(12.dp))
+          Spacer(modifier = Modifier.height(12.dp))
 
-            Card(
-              shape = RoundedCornerShape(14.dp),
-              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Column(modifier = Modifier.padding(14.dp)) {
-                Text(
-                  text = "Assigned Van Transport Details",
-                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                  color = SchoolMaroonPrimary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                  Column {
-                    Text("Designated Stop", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(activeChild.vanStop, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
-                  }
-                  Column {
-                    Text("Boarding Status", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val isBoarded = assignedVan.studentsOnBoard.contains(activeChild.name)
-                    Text(
-                      text = if (assignedVan.isArrivedAtSchool) "Arrived at School" else if (isBoarded) "On-Board Van 🚌" else "Waiting at Stop",
-                      style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = if (isBoarded || assignedVan.isArrivedAtSchool) StatusPresentGreen else StatusVanActive
-                      )
-                    )
-                  }
+          // Transport Details & Parent Change Bus Action Card
+          Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            modifier = Modifier.fillMaxWidth().testTag("parent_bus_details_card")
+          ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Column {
+                  Text(
+                    text = "Daily Commute Configuration",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = SchoolMaroonPrimary
+                  )
+                  Text(
+                    text = if (activeChild.usesSchoolVan) "Enrolled in JMHSS School Van Fleet" else "Private / Self Transport",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                  )
+                }
+
+                Button(
+                  onClick = { showChangeTransportDialog = true },
+                  colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
+                  shape = RoundedCornerShape(8.dp),
+                  modifier = Modifier.testTag("change_bus_btn")
+                ) {
+                  Icon(Icons.Default.DirectionsBus, null, modifier = Modifier.size(14.dp))
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text("Change Bus", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
               }
-            }
-          } else {
-            // Private Commute (No School Van)
-            Card(
-              shape = RoundedCornerShape(16.dp),
-              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-              elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-              modifier = Modifier.fillMaxWidth().testTag("private_transport_card")
-            ) {
-              Column(
-                modifier = Modifier.padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-              ) {
-                Box(
-                  modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .background(SchoolMaroonPrimary.copy(alpha = 0.08f)),
-                  contentAlignment = Alignment.Center
-                ) {
-                  Icon(Icons.Default.DirectionsBus, null, tint = SchoolMaroonPrimary, modifier = Modifier.size(28.dp))
+
+              Spacer(modifier = Modifier.height(10.dp))
+              Divider(color = Color(0xFFF1F5F9))
+              Spacer(modifier = Modifier.height(8.dp))
+
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text("Bus / Van Name", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  Text(
+                    text = if (activeChild.usesSchoolVan) activeChild.vanName.ifBlank { assignedVan?.displayBusName ?: "Van 01" } else "N/A (Private)",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (activeChild.usesSchoolVan) SchoolMaroonPrimary else Color(0xFF475569)
+                  )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Private / Self Transport", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                  text = "${activeChild.name} (Class ${activeChild.classSection}) is not enrolled in JMHSS School Van. Daily commute is managed privately by parents.",
-                  textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+
+                Column(modifier = Modifier.weight(1f)) {
+                  Text("Designated Pickup Stop", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  Text(
+                    text = if (activeChild.usesSchoolVan) activeChild.vanStop.ifBlank { "Arulpuram Bus Stop" } else "Home Pickup",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                  )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                  Text("Boarding Status", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  val isBoarded = assignedVan?.studentsOnBoard?.contains(activeChild.name) == true
+                  Text(
+                    text = if (!activeChild.usesSchoolVan) "Private" else if (assignedVan?.isArrivedAtSchool == true) "At Campus" else if (isBoarded) "On-Board 🚌" else "Waiting",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                      fontWeight = FontWeight.Bold,
+                      color = if (isBoarded || assignedVan?.isArrivedAtSchool == true) StatusPresentGreen else StatusVanActive
+                    )
+                  )
+                }
               }
             }
           }
+
           Spacer(modifier = Modifier.height(24.dp))
         }
       }
@@ -651,8 +679,19 @@ fun ParentPortalScreen(
         }
       }
 
-      // TAB 2: Upcoming Exam Schedules (Firestore) & Digital Progress Reports
+      // TAB 2: Visual Trend Chart (D3.js) & Upcoming Exam Schedules & Reports
       if (selectedFeatureTab == 2) {
+        item {
+          val childMarks = examMarks.filter {
+            it.studentId == activeChild.id || it.studentName.equals(activeChild.name, ignoreCase = true)
+          }
+          D3MarksTrendChart(
+            studentName = activeChild.name,
+            examMarks = childMarks,
+            modifier = Modifier.padding(bottom = 16.dp)
+          )
+        }
+
         item {
           Text(
             text = "Upcoming Exam Timetable (From Firestore)",
@@ -980,26 +1019,75 @@ fun ParentPortalScreen(
 
       // TAB 4: Staff Directory (Principal, Class Teacher, Subject Teachers, Office, Driver)
       if (selectedFeatureTab == 4) {
+        val studentClass = activeChild.classSection
+        val studentGrade = activeChild.grade
+
+        val studentTeachers = staffContacts.filter { contact ->
+          contact.role == UserRole.TEACHER && (
+            contact.isPrimaryClassTeacher ||
+            contact.assignedClass.contains(studentClass, ignoreCase = true) ||
+            contact.assignedClass.contains(studentGrade, ignoreCase = true) ||
+            contact.assignedClass.contains("10", ignoreCase = true)
+          )
+        }.ifEmpty {
+          staffContacts.filter { it.role == UserRole.TEACHER }
+        }
+
+        val adminContacts = staffContacts.filter { it !in studentTeachers }
+
+        item {
+          Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = SchoolMaroonPrimary.copy(alpha = 0.05f)),
+            border = BorderStroke(1.dp, SchoolMaroonPrimary.copy(alpha = 0.2f)),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+          ) {
+            Row(
+              modifier = Modifier.padding(14.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(44.dp)
+                  .clip(CircleShape)
+                  .background(SchoolMaroonPrimary),
+                contentAlignment = Alignment.Center
+              ) {
+                Icon(Icons.Default.School, null, tint = Color.White, modifier = Modifier.size(24.dp))
+              }
+              Spacer(modifier = Modifier.width(12.dp))
+              Column {
+                Text(
+                  text = "Faculty for ${activeChild.name} (${studentClass})",
+                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                  color = SchoolMaroonPrimary
+                )
+                Text(
+                  text = "Direct tap-to-call, email, and consult your child's Class & Subject Teachers:",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+              }
+            }
+          }
+        }
+
         item {
           Text(
-            text = "Official Faculty & Staff Contact Directory",
+            text = "👨‍🏫 Dedicated Class & Subject Teachers (${studentTeachers.size})",
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             color = SchoolMaroonPrimary
           )
-          Text(
-            text = "Direct tap-to-call and message your child's teachers and administration:",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-          )
-          Spacer(modifier = Modifier.height(10.dp))
+          Spacer(modifier = Modifier.height(6.dp))
         }
 
-        items(staffContacts) { contact ->
+        items(studentTeachers) { contact ->
+          val isClassTeacher = contact.isPrimaryClassTeacher || contact.assignedClass.contains(studentClass, ignoreCase = true)
           Card(
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            border = BorderStroke(1.dp, if (contact.isPrimaryClassTeacher) SchoolMaroonPrimary.copy(alpha = 0.3f) else Color(0xFFE2E8F0)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            border = BorderStroke(1.5.dp, if (isClassTeacher) SchoolMaroonPrimary else Color(0xFFE2E8F0)),
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("staff_contact_card_${contact.id}")
           ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -1011,28 +1099,16 @@ fun ParentPortalScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                   Box(
                     modifier = Modifier
-                      .size(40.dp)
+                      .size(44.dp)
                       .clip(CircleShape)
-                      .background(
-                        when (contact.role) {
-                          UserRole.PRINCIPAL -> GoldContainer
-                          UserRole.TEACHER -> SchoolMaroonPrimary.copy(alpha = 0.1f)
-                          UserRole.DRIVER -> StatusVanActiveBg
-                          else -> Color(0xFFE2E8F0)
-                        }
-                      ),
+                      .background(SchoolMaroonPrimary.copy(alpha = 0.1f)),
                     contentAlignment = Alignment.Center
                   ) {
                     Icon(
-                      imageVector = when (contact.role) {
-                        UserRole.PRINCIPAL -> Icons.Default.Security
-                        UserRole.TEACHER -> Icons.Default.School
-                        UserRole.DRIVER -> Icons.Default.DirectionsBus
-                        else -> Icons.Default.Person
-                      },
+                      imageVector = Icons.Default.School,
                       contentDescription = null,
                       tint = SchoolMaroonPrimary,
-                      modifier = Modifier.size(20.dp)
+                      modifier = Modifier.size(22.dp)
                     )
                   }
                   Spacer(modifier = Modifier.width(10.dp))
@@ -1042,27 +1118,68 @@ fun ParentPortalScreen(
                   }
                 }
 
-                if (contact.isPrimaryClassTeacher) {
+                if (isClassTeacher) {
                   Surface(shape = RoundedCornerShape(8.dp), color = GoldContainer) {
                     Text(
                       text = "Class Teacher ⭐",
                       style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                       color = SchoolMaroonDark,
-                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                  }
+                } else {
+                  Surface(shape = RoundedCornerShape(8.dp), color = SchoolMaroonPrimary.copy(alpha = 0.08f)) {
+                    Text(
+                      text = "Subject Teacher 📚",
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                      color = SchoolMaroonPrimary,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                   }
                 }
               }
 
+              Spacer(modifier = Modifier.height(8.dp))
+
               if (contact.subjects.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFF1F5F9)) {
+                    Text(
+                      text = "Subject: ${contact.subjects}",
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                      color = Color(0xFF334155),
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                  }
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFF1F5F9)) {
+                    Text(
+                      text = "Class: ${contact.assignedClass}",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = Color(0xFF64748B),
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                  }
+                }
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(text = "Subjects: ${contact.subjects}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF475569))
               }
-              Text(text = "Hours: ${contact.availableTime}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
 
-              Spacer(modifier = Modifier.height(10.dp))
+              Text(
+                text = "Consultation Hours: ${contact.availableTime}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF64748B)
+              )
+              if (contact.email.isNotBlank()) {
+                Text(
+                  text = "Email: ${contact.email}",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = Color(0xFF64748B)
+                )
+              }
 
-              // Action buttons (Call & SMS)
+              Spacer(modifier = Modifier.height(12.dp))
+
+              // Action buttons (Call, SMS, Email)
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1080,9 +1197,9 @@ fun ParentPortalScreen(
                   shape = RoundedCornerShape(10.dp),
                   modifier = Modifier.weight(1f).testTag("call_staff_${contact.id}")
                 ) {
-                  Icon(Icons.Default.Phone, null, modifier = Modifier.size(16.dp))
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Text("Call", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                  Icon(Icons.Default.Phone, null, modifier = Modifier.size(15.dp))
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text("Call", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
 
                 OutlinedButton(
@@ -1095,16 +1212,133 @@ fun ParentPortalScreen(
                     }
                   },
                   shape = RoundedCornerShape(10.dp),
+                  border = BorderStroke(1.dp, SchoolMaroonPrimary),
                   modifier = Modifier.weight(1f).testTag("sms_staff_${contact.id}")
                 ) {
-                  Icon(Icons.Default.Message, null, modifier = Modifier.size(16.dp), tint = SchoolMaroonPrimary)
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Text("Message", fontSize = 12.sp, color = SchoolMaroonPrimary)
+                  Icon(Icons.Default.Message, null, modifier = Modifier.size(15.dp), tint = SchoolMaroonPrimary)
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text("SMS", fontSize = 11.sp, color = SchoolMaroonPrimary)
+                }
+
+                if (contact.email.isNotBlank()) {
+                  OutlinedButton(
+                    onClick = {
+                      try {
+                        val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
+                          data = Uri.parse("mailto:${contact.email}")
+                          putExtra(Intent.EXTRA_SUBJECT, "Regarding ${activeChild.name} (Class ${activeChild.classSection})")
+                        }
+                        context.startActivity(emailIntent)
+                      } catch (e: Exception) {
+                        Toast.makeText(context, "Email: ${contact.email}", Toast.LENGTH_SHORT).show()
+                      }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Color(0xFF64748B)),
+                    modifier = Modifier.weight(1f).testTag("email_staff_${contact.id}")
+                  ) {
+                    Icon(Icons.Default.Email, null, modifier = Modifier.size(15.dp), tint = Color(0xFF475569))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Email", fontSize = 11.sp, color = Color(0xFF475569))
+                  }
                 }
               }
             }
           }
         }
+
+        if (adminContacts.isNotEmpty()) {
+          item {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+              text = "🏛️ Administration & Key Leadership",
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+              color = SchoolMaroonPrimary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+          }
+
+          items(adminContacts) { contact ->
+            Card(
+              shape = RoundedCornerShape(14.dp),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+              elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+              border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+              modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("staff_contact_card_${contact.id}")
+            ) {
+              Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Box(
+                      modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(
+                          when (contact.role) {
+                            UserRole.PRINCIPAL -> GoldContainer
+                            UserRole.CORRESPONDENT -> GoldContainer
+                            UserRole.DRIVER -> StatusVanActiveBg
+                            else -> Color(0xFFE2E8F0)
+                          }
+                        ),
+                      contentAlignment = Alignment.Center
+                    ) {
+                      Icon(
+                        imageVector = when (contact.role) {
+                          UserRole.PRINCIPAL -> Icons.Default.Security
+                          UserRole.CORRESPONDENT -> Icons.Default.Security
+                          UserRole.DRIVER -> Icons.Default.DirectionsBus
+                          else -> Icons.Default.Person
+                        },
+                        contentDescription = null,
+                        tint = SchoolMaroonPrimary,
+                        modifier = Modifier.size(20.dp)
+                      )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                      Text(text = contact.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                      Text(text = contact.designation, style = MaterialTheme.typography.labelSmall, color = SchoolMaroonPrimary)
+                    }
+                  }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(text = "Hours: ${contact.availableTime}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                  Button(
+                    onClick = {
+                      try {
+                        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${contact.phone}"))
+                        context.startActivity(intent)
+                      } catch (e: Exception) {
+                        Toast.makeText(context, "Call: ${contact.phone}", Toast.LENGTH_SHORT).show()
+                      }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = StatusPresentGreen),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f).testTag("call_admin_${contact.id}")
+                  ) {
+                    Icon(Icons.Default.Phone, null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Call Office", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                  }
+                }
+              }
+            }
+          }
+        }
+
         item { Spacer(modifier = Modifier.height(24.dp)) }
       }
 
@@ -1176,7 +1410,131 @@ fun ParentPortalScreen(
         }
         item { Spacer(modifier = Modifier.height(24.dp)) }
       }
+
+      // TAB 6: Class Homework for Active Child
+      if (selectedFeatureTab == 6) {
+        val childHomework = homework.filter { hw ->
+          hw.isForClass(activeChild.classSection) || hw.isForClass(activeChild.grade)
+        }
+        item {
+          Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+          ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+              Text(
+                text = "${activeChild.name}'s Homework & Daily Tasks",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = SchoolMaroonPrimary
+              )
+              Text(
+                text = "Class: ${activeChild.classSection} • Assigned by Subject Faculty",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF64748B)
+              )
+            }
+          }
+        }
+
+        if (childHomework.isEmpty()) {
+          item {
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = Color(0xFFF8FAFC),
+              border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+              modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+            ) {
+              Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+              ) {
+                Text("📚", fontSize = 32.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                  text = "No Homework Assigned Today 🎉",
+                  style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                )
+                Text(
+                  text = "Great job! All homework tasks for Class ${activeChild.classSection} are completed.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = Color(0xFF64748B),
+                  textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+              }
+            }
+          }
+        } else {
+          items(childHomework) { hw ->
+            Card(
+              shape = RoundedCornerShape(14.dp),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+              elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+              modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("child_homework_${hw.id}")
+            ) {
+              Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = hw.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                  )
+                  Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = GoldContainer
+                  ) {
+                    Text(
+                      text = "Due: ${hw.dueDate}",
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = SchoolMaroonDark,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                  }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                  text = "Subject: ${hw.subject} • Faculty: ${hw.teacherName}",
+                  style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                  color = SchoolMaroonPrimary
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(text = hw.description, style = MaterialTheme.typography.bodySmall)
+
+                if (hw.aiGeneratedAssistance.isNotBlank()) {
+                  Spacer(modifier = Modifier.height(8.dp))
+                  Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFF0FDF4),
+                    border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+                    modifier = Modifier.fillMaxWidth()
+                  ) {
+                    Row(modifier = Modifier.padding(8.dp)) {
+                      Text("✨", fontSize = 14.sp)
+                      Spacer(modifier = Modifier.width(6.dp))
+                      Text(
+                        text = "AI Study Guide: ${hw.aiGeneratedAssistance}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF166534)
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        item { Spacer(modifier = Modifier.height(24.dp)) }
+      }
     }
+
 
     if (showLeaveDialog && activeChild != null) {
       ApplyLeaveDialog(
@@ -1190,11 +1548,232 @@ fun ParentPortalScreen(
       )
     }
 
+    if (showChangeTransportDialog) {
+      ChangeStudentTransportDialog(
+        student = activeChild,
+        vanRoutes = vanRoutes,
+        onDismiss = { showChangeTransportDialog = false },
+        onSave = { usesVan, vanName, vanStop ->
+          onUpdateStudentTransport(activeChild.id, usesVan, vanName, vanStop)
+          showChangeTransportDialog = false
+        }
+      )
+    }
+
     selectedBirthdayStudentForCard?.let { student ->
       BirthdayGreetingCardDialog(
         student = student,
         onDismiss = { selectedBirthdayStudentForCard = null }
       )
+    }
+  }
+}
+
+@Composable
+fun ChangeStudentTransportDialog(
+  student: Student,
+  vanRoutes: List<VanRoute>,
+  onDismiss: () -> Unit,
+  onSave: (usesVan: Boolean, vanName: String, vanStop: String) -> Unit
+) {
+  var usesSchoolVan by remember { mutableStateOf(student.usesSchoolVan) }
+  var vanName by remember { mutableStateOf(student.vanName.ifBlank { vanRoutes.firstOrNull()?.displayBusName ?: "Van 01 - Palladam Route" }) }
+  var vanStop by remember { mutableStateOf(student.vanStop.ifBlank { "Arulpuram Bus Stop" }) }
+
+  Dialog(onDismissRequest = onDismiss) {
+    Card(
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("change_transport_dialog")
+    ) {
+      Column(
+        modifier = Modifier
+          .padding(20.dp)
+          .verticalScroll(rememberScrollState())
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Box(
+            modifier = Modifier
+              .size(38.dp)
+              .clip(CircleShape)
+              .background(SchoolMaroonPrimary.copy(alpha = 0.1f)),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(Icons.Default.DirectionsBus, null, tint = SchoolMaroonPrimary, modifier = Modifier.size(20.dp))
+          }
+          Spacer(modifier = Modifier.width(10.dp))
+          Column {
+            Text(
+              text = "Update Commute Details",
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+              color = SchoolMaroonPrimary
+            )
+            Text(
+              text = "${student.name} • Class ${student.classSection}",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Text(text = "Mode of Commute:", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = if (usesSchoolVan) SchoolMaroonPrimary else Color(0xFFF1F5F9),
+            border = BorderStroke(1.dp, if (usesSchoolVan) SchoolMaroonPrimary else Color(0xFFCBD5E1)),
+            modifier = Modifier
+              .weight(1f)
+              .clip(RoundedCornerShape(10.dp))
+              .clickable { usesSchoolVan = true }
+              .testTag("dialog_transport_van")
+          ) {
+            Text(
+              text = "🚌 School Van",
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              color = if (usesSchoolVan) Color.White else Color(0xFF1E293B),
+              textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+              modifier = Modifier.padding(vertical = 10.dp)
+            )
+          }
+
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = if (!usesSchoolVan) SchoolMaroonPrimary else Color(0xFFF1F5F9),
+            border = BorderStroke(1.dp, if (!usesSchoolVan) SchoolMaroonPrimary else Color(0xFFCBD5E1)),
+            modifier = Modifier
+              .weight(1f)
+              .clip(RoundedCornerShape(10.dp))
+              .clickable { usesSchoolVan = false }
+              .testTag("dialog_transport_private")
+          ) {
+            Text(
+              text = "🚗 Private Transport",
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              color = if (!usesSchoolVan) Color.White else Color(0xFF1E293B),
+              textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+              modifier = Modifier.padding(vertical = 10.dp)
+            )
+          }
+        }
+
+        if (usesSchoolVan) {
+          Spacer(modifier = Modifier.height(12.dp))
+          OutlinedTextField(
+            value = vanName,
+            onValueChange = { vanName = it },
+            label = { Text("School Van Name or Number *") },
+            placeholder = { Text("e.g. Van 01, Van 04, or 12B") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("dialog_van_name_input")
+          )
+
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(text = "Quick Select Van (Active Routes):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SchoolMaroonPrimary)
+          Spacer(modifier = Modifier.height(4.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            vanRoutes.map { it.displayBusName }.distinct().forEach { vOpt ->
+              Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (vanName.equals(vOpt, ignoreCase = true)) GoldContainer else Color(0xFFF1F5F9),
+                border = BorderStroke(1.dp, if (vanName.equals(vOpt, ignoreCase = true)) GoldAccent else Color(0xFFCBD5E1)),
+                modifier = Modifier
+                  .clip(RoundedCornerShape(8.dp))
+                  .clickable { vanName = vOpt }
+              ) {
+                Text(
+                  text = vOpt,
+                  fontSize = 11.sp,
+                  fontWeight = if (vanName.equals(vOpt, ignoreCase = true)) FontWeight.Bold else FontWeight.Normal,
+                  color = if (vanName.equals(vOpt, ignoreCase = true)) SchoolMaroonDark else Color(0xFF334155),
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+              }
+            }
+          }
+
+          Spacer(modifier = Modifier.height(10.dp))
+          OutlinedTextField(
+            value = vanStop,
+            onValueChange = { vanStop = it },
+            label = { Text("Pickup & Drop Stop Location *") },
+            placeholder = { Text("e.g. Arulpuram Bus Stop, Palladam Road") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("dialog_van_stop_input")
+          )
+
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(text = "Quick Select Tiruppur Stop:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SchoolMaroonPrimary)
+          Spacer(modifier = Modifier.height(4.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            listOf("Arulpuram Bus Stop", "Jayanthi Gardens", "Palladam Road Junction", "Veerapandi Ring Road", "Tiruppur Old Bus Stand", "Kangeyam Road").forEach { stopOpt ->
+              Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (vanStop.equals(stopOpt, ignoreCase = true)) GoldContainer else Color(0xFFF1F5F9),
+                border = BorderStroke(1.dp, if (vanStop.equals(stopOpt, ignoreCase = true)) GoldAccent else Color(0xFFCBD5E1)),
+                modifier = Modifier
+                  .clip(RoundedCornerShape(8.dp))
+                  .clickable { vanStop = stopOpt }
+              ) {
+                Text(
+                  text = stopOpt,
+                  fontSize = 11.sp,
+                  fontWeight = if (vanStop.equals(stopOpt, ignoreCase = true)) FontWeight.Bold else FontWeight.Normal,
+                  color = if (vanStop.equals(stopOpt, ignoreCase = true)) SchoolMaroonDark else Color(0xFF334155),
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+              }
+            }
+          }
+        } else {
+          Spacer(modifier = Modifier.height(10.dp))
+          Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = Color(0xFFF1F5F9),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Text(
+              text = "Child will be set to Private Commute. Bus GPS tracking and fleet notifications will be disabled for this student.",
+              style = MaterialTheme.typography.bodySmall,
+              color = Color(0xFF475569),
+              modifier = Modifier.padding(10.dp)
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.End
+        ) {
+          TextButton(onClick = onDismiss) { Text("Cancel") }
+          Spacer(modifier = Modifier.width(8.dp))
+          Button(
+            onClick = { onSave(usesSchoolVan, vanName.trim(), vanStop.trim()) },
+            colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.testTag("save_transport_btn")
+          ) {
+            Text("Save Transport", fontWeight = FontWeight.Bold)
+          }
+        }
+      }
     }
   }
 }

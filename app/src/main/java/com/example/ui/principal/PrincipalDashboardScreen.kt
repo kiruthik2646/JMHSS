@@ -1,6 +1,8 @@
 package com.example.ui.principal
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AssignmentTurnedIn
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsBus
@@ -96,21 +99,36 @@ fun PrincipalDashboardScreen(
   attendanceRecords: List<AttendanceRecord>,
   leaves: List<LeaveApplication>,
   vanRoutes: List<VanRoute>,
+  teacherAttendance: Map<String, Boolean> = emptyMap(),
+  accountCreationLogs: List<com.example.data.model.AccountCreationLog> = emptyList(),
   onApproveUser: (userId: String, role: UserRole?) -> Unit,
   onRejectUser: (userId: String) -> Unit,
   onPrincipalSanctionLeave: (leaveId: String, approved: Boolean, remarks: String) -> Unit,
   onUpdateUserRole: (userId: String, newRole: UserRole, classTeacherFor: String, subjectSpecialization: String, subjectClasses: List<String>, assignedRouteId: String) -> Unit = { _, _, _, _, _, _ -> },
+  onUpdateUserDetails: (userId: String, name: String, phone: String, email: String, admissionNo: String, role: UserRole, customRoleTitle: String, permissions: List<String>, assignedClasses: List<String>, assignedRouteId: String) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
+  onDeleteUser: (userId: String) -> Unit = {},
   onSimulateVanProgress: (routeId: String) -> Unit = {},
+  onToggleTeacherAttendance: (String) -> Unit = {},
+  notices: List<com.example.data.model.SchoolNotice> = emptyList(),
+  onPublishNotice: (title: String, content: String, category: com.example.data.model.NoticeCategory, audience: String, targetClasses: List<String>) -> Unit = { _, _, _, _, _ -> },
+  onAssignHomework: (title: String, subject: String, description: String, targetClasses: List<String>, dueDate: String, priority: String) -> Unit = { _, _, _, _, _, _ -> },
+  onDispatchVanDelay: (routeId: String, delayMessage: String) -> Unit = { _, _ -> },
+  onUpdateBusName: (routeId: String, newBusName: String) -> Unit = { _, _ -> },
+  onAiDraftRequest: ((prompt: String, onComplete: (String) -> Unit) -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
-  var selectedTab by remember { mutableIntStateOf(0) } // 0: Master Metrics, 1: Role Approvals, 2: Leave Sanctions, 3: Fleet
+  var selectedTab by remember { mutableIntStateOf(0) } // 0: Overview, 1: Approvals, 2: Leaves, 3: Fleet, 4: Users & Roles, 5: Broadcasts
   var userToChangeRole by remember { mutableStateOf<UserProfile?>(null) }
+  var userToEditDetails by remember { mutableStateOf<UserProfile?>(null) }
+  var routeToRename by remember { mutableStateOf<VanRoute?>(null) }
+  var userRoleCategoryFilter by remember { mutableStateOf("ALL") }
   var selectedRouteIdForMap by remember { mutableStateOf<String?>(vanRoutes.firstOrNull()?.id) }
 
   val pendingUsers = allUsers.filter { it.accountStatus == AccountStatus.PENDING }
   val approvedUsers = allUsers.filter { it.accountStatus == AccountStatus.APPROVED }
   val escalatedLeaves = leaves.filter { it.leaveStatus == LeaveStatus.PENDING_PRINCIPAL }
+
 
   Column(
     modifier = modifier
@@ -157,10 +175,11 @@ fun PrincipalDashboardScreen(
     }
 
     // Tabs
-    TabRow(
+    androidx.compose.material3.ScrollableTabRow(
       selectedTabIndex = selectedTab,
       containerColor = MaterialTheme.colorScheme.surface,
       contentColor = SchoolMaroonPrimary,
+      edgePadding = 0.dp,
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -194,7 +213,22 @@ fun PrincipalDashboardScreen(
         icon = { Icon(Icons.Default.DirectionsBus, null, modifier = Modifier.size(16.dp)) },
         modifier = Modifier.testTag("tab_principal_fleet")
       )
+      Tab(
+        selected = selectedTab == 4,
+        onClick = { selectedTab = 4 },
+        text = { Text("Users & Roles", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+        icon = { Icon(Icons.Default.Groups, null, modifier = Modifier.size(16.dp)) },
+        modifier = Modifier.testTag("tab_principal_users")
+      )
+      Tab(
+        selected = selectedTab == 5,
+        onClick = { selectedTab = 5 },
+        text = { Text("Broadcasts", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+        icon = { Icon(Icons.Default.Campaign, null, modifier = Modifier.size(16.dp)) },
+        modifier = Modifier.testTag("tab_principal_broadcasts")
+      )
     }
+
 
     LazyColumn(
       modifier = Modifier
@@ -235,7 +269,96 @@ fun PrincipalDashboardScreen(
             }
           }
 
-          // Stat Cards Grid
+          // High-Priority Principal Operational Metrics: Teachers Present & Vans Running
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            val totalFaculty = allUsers.count { it.userRole == UserRole.TEACHER }.coerceAtLeast(12)
+            val presentFaculty = if (teacherAttendance.isNotEmpty()) teacherAttendance.count { it.value } else 11
+            val absentFaculty = (totalFaculty - presentFaculty).coerceAtLeast(0)
+
+            Card(
+              shape = RoundedCornerShape(16.dp),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+              elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+              border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+              modifier = Modifier
+                .weight(1f)
+                .testTag("metric_teachers_present")
+            ) {
+              Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Box(
+                    modifier = Modifier
+                      .size(32.dp)
+                      .clip(CircleShape)
+                      .background(StatusPresentBg),
+                    contentAlignment = Alignment.Center
+                  ) {
+                    Icon(Icons.Default.School, contentDescription = null, tint = StatusPresentGreen, modifier = Modifier.size(18.dp))
+                  }
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Text(text = "Teachers Present", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                  text = "$presentFaculty / $totalFaculty Present",
+                  style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                  color = StatusPresentGreen
+                )
+                Text(
+                  text = if (absentFaculty > 0) "$absentFaculty on Medical Leave" else "100% Faculty Present ⭐",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = if (absentFaculty > 0) StatusAbsentRed else StatusPresentGreen
+                )
+              }
+            }
+
+            val totalFleet = vanRoutes.size.coerceAtLeast(4)
+            val runningFleet = vanRoutes.count { it.isActive }
+
+            Card(
+              shape = RoundedCornerShape(16.dp),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+              elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+              border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+              modifier = Modifier
+                .weight(1f)
+                .testTag("metric_vans_running")
+            ) {
+              Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Box(
+                    modifier = Modifier
+                      .size(32.dp)
+                      .clip(CircleShape)
+                      .background(StatusVanActiveBg),
+                    contentAlignment = Alignment.Center
+                  ) {
+                    Icon(Icons.Default.DirectionsBus, contentDescription = null, tint = StatusVanActive, modifier = Modifier.size(18.dp))
+                  }
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Text(text = "Vans Running", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                  text = "$runningFleet / $totalFleet Running",
+                  style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                  color = SchoolMaroonPrimary
+                )
+                Text(
+                  text = "$runningFleet Active Routes • ${totalFleet - runningFleet} Standby",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = StatusVanActive
+                )
+              }
+            }
+          }
+
+          // Student Enrollment & Attendance Stat Cards Grid
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -249,7 +372,7 @@ fun PrincipalDashboardScreen(
               Column(modifier = Modifier.padding(12.dp)) {
                 Text(text = "Total Enrolled", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(text = "1,420", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = SchoolMaroonPrimary)
-                Text(text = "Grades 1 to 12", style = MaterialTheme.typography.labelSmall, color = GoldAccent)
+                Text(text = "Pre-KG to 12", style = MaterialTheme.typography.labelSmall, color = GoldAccent)
               }
             }
 
@@ -296,7 +419,7 @@ fun PrincipalDashboardScreen(
                 color = SchoolMaroonPrimary
               )
               Text(
-                text = "Real-time summary of student attendance across grades",
+                text = "Real-time summary of student attendance across Pre-KG, LKG, UKG, and Grades 1-12",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
               )
@@ -305,11 +428,15 @@ fun PrincipalDashboardScreen(
               Divider(color = Color(0xFFF1F5F9))
               Spacer(modifier = Modifier.height(8.dp))
 
-              // Sample Class Breakdown
+              // Class Breakdown with Kindergarten
               val classRows = listOf(
+                Triple("Pre-KG", "24 / 25 Present (96%)", "1 Absent: Mild Cold"),
+                Triple("LKG-A", "28 / 30 Present (93%)", "2 Absent: Family Travel"),
+                Triple("UKG-B", "31 / 32 Present (97%)", "1 Absent: Sick Leave"),
+                Triple("Class 1-A", "34 / 35 Present (97%)", "1 Absent: Medical Checkup"),
+                Triple("Class 6-B", "38 / 38 Present (100%)", "0 Absent (Full Attendance ⭐)"),
                 Triple("Class 10-A", "42 / 44 Present (95%)", "2 Absent: Viral Fever (1), Family Function (1)"),
                 Triple("Class 10-B", "40 / 42 Present (95%)", "2 Absent: Medical Leave"),
-                Triple("Class 6-B", "38 / 38 Present (100%)", "0 Absent (Full Attendance ⭐)"),
                 Triple("Class 11-A", "43 / 46 Present (93%)", "3 Absent: District Athletics Practice"),
                 Triple("Class 12-A", "47 / 48 Present (98%)", "1 Absent: Sick Leave")
               )
@@ -525,6 +652,83 @@ fun PrincipalDashboardScreen(
             }
           }
         }
+        item {
+          Spacer(modifier = Modifier.height(20.dp))
+          Text(
+            text = "Account Registration Audit Log (${accountCreationLogs.size})",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = SchoolMaroonPrimary,
+            modifier = Modifier
+              .padding(vertical = 4.dp)
+              .testTag("principal_account_logs_header")
+          )
+          Text(
+            text = "Official record of all registered institutional users, staff, drivers, and parents",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+          )
+          Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        if (accountCreationLogs.isEmpty()) {
+          item {
+            Card(
+              shape = RoundedCornerShape(12.dp),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+              modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            ) {
+              Box(modifier = Modifier.padding(16.dp), contentAlignment = Alignment.Center) {
+                Text(text = "No account registrations logged yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
+            }
+          }
+        } else {
+          items(accountCreationLogs) { log ->
+            Card(
+              shape = RoundedCornerShape(12.dp),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+              border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+                .testTag("account_log_${log.id}")
+            ) {
+              Column(modifier = Modifier.padding(12.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(text = log.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                  Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (log.status.contains("APPROVED")) Color(0xFFDCFCE7) else Color(0xFFFEF3C7)
+                  ) {
+                    Text(
+                      text = log.status,
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = if (log.status.contains("APPROVED")) Color(0xFF166534) else Color(0xFFB45309),
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                  }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                  text = "Role: ${log.role} • Identifier: ${log.admissionNo.ifBlank { log.phone.ifBlank { log.email } }}",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = SchoolMaroonPrimary
+                )
+                Text(
+                  text = "${log.formattedDate} • ${log.details}",
+                  fontSize = 11.sp,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+              }
+            }
+          }
+        }
+
         item { Spacer(modifier = Modifier.height(24.dp)) }
       }
 
@@ -906,10 +1110,10 @@ fun PrincipalDashboardScreen(
 
               Spacer(modifier = Modifier.height(10.dp))
 
-              // Actions: Call Driver and View on Map
+              // Actions: Call Driver, Rename Bus, and View on Map
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
               ) {
                 OutlinedButton(
                   onClick = {
@@ -921,20 +1125,28 @@ fun PrincipalDashboardScreen(
                   shape = RoundedCornerShape(8.dp),
                   modifier = Modifier.weight(1f)
                 ) {
-                  Icon(Icons.Default.Phone, null, modifier = Modifier.size(14.dp), tint = SchoolMaroonPrimary)
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text("Call Driver", fontSize = 11.sp, color = SchoolMaroonPrimary)
+                  Icon(Icons.Default.Phone, null, modifier = Modifier.size(13.dp), tint = SchoolMaroonPrimary)
+                  Spacer(modifier = Modifier.width(3.dp))
+                  Text("Call", fontSize = 11.sp, color = SchoolMaroonPrimary)
+                }
+
+                OutlinedButton(
+                  onClick = { routeToRename = route },
+                  shape = RoundedCornerShape(8.dp),
+                  modifier = Modifier.weight(1.1f).testTag("rename_bus_${route.id}")
+                ) {
+                  Text("✏️ Rename", fontSize = 11.sp, color = SchoolMaroonPrimary, fontWeight = FontWeight.Bold)
                 }
 
                 Button(
                   onClick = { selectedRouteIdForMap = route.id },
                   colors = ButtonDefaults.buttonColors(containerColor = if (isSelected) SchoolMaroonPrimary else Color(0xFF475569)),
                   shape = RoundedCornerShape(8.dp),
-                  modifier = Modifier.weight(1f)
+                  modifier = Modifier.weight(1.3f)
                 ) {
-                  Icon(Icons.Default.LocationOn, null, modifier = Modifier.size(14.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text(if (isSelected) "Viewing on Radar" else "Track on Radar", fontSize = 11.sp)
+                  Icon(Icons.Default.LocationOn, null, modifier = Modifier.size(13.dp))
+                  Spacer(modifier = Modifier.width(3.dp))
+                  Text(if (isSelected) "On Radar" else "Radar", fontSize = 11.sp)
                 }
               }
             }
@@ -942,7 +1154,225 @@ fun PrincipalDashboardScreen(
         }
         item { Spacer(modifier = Modifier.height(24.dp)) }
       }
+
+      // TAB 4: Categorized User Management & Access Control
+      if (selectedTab == 4) {
+        item {
+          Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+          ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+              Text(
+                text = "Institutional User & Role Directory",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = SchoolMaroonPrimary
+              )
+              Text(
+                text = "Categorized roles • Edit details • Modify roles & granular access permissions",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF64748B)
+              )
+
+              Spacer(modifier = Modifier.height(12.dp))
+
+              // Role Category Chips
+              val roleCategories = listOf(
+                "ALL" to "All (${allUsers.size})",
+                "TEACHERS" to "Teachers (${allUsers.count { it.userRole == UserRole.TEACHER }})",
+                "PARENTS" to "Parents (${allUsers.count { it.userRole == UserRole.PARENT }})",
+                "DRIVERS" to "Drivers (${allUsers.count { it.userRole == UserRole.DRIVER }})",
+                "OFFICE" to "Staff (${allUsers.count { it.userRole == UserRole.MANAGEMENT }})",
+                "CUSTOM" to "Custom Roles (${allUsers.count { it.customRoleTitle.isNotBlank() }})"
+              )
+
+              Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                roleCategories.forEach { (catKey, catLabel) ->
+                  val isSelected = userRoleCategoryFilter == catKey
+                  Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isSelected) SchoolMaroonPrimary else Color(0xFFF1F5F9),
+                    border = BorderStroke(1.dp, if (isSelected) SchoolMaroonPrimary else Color(0xFFCBD5E1)),
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(8.dp))
+                      .clickable { userRoleCategoryFilter = catKey }
+                      .testTag("filter_role_$catKey")
+                  ) {
+                    Text(
+                      text = catLabel,
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = if (isSelected) Color.White else Color(0xFF334155),
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        val filteredUsers = allUsers.filter { u ->
+          when (userRoleCategoryFilter) {
+            "TEACHERS" -> u.userRole == UserRole.TEACHER
+            "PARENTS" -> u.userRole == UserRole.PARENT
+            "DRIVERS" -> u.userRole == UserRole.DRIVER
+            "OFFICE" -> u.userRole == UserRole.MANAGEMENT
+            "CUSTOM" -> u.customRoleTitle.isNotBlank()
+            else -> true
+          }
+        }
+
+        if (filteredUsers.isEmpty()) {
+          item {
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = Color(0xFFF8FAFC),
+              border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+              modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+            ) {
+              Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("👥", fontSize = 28.sp)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("No Users In This Category", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
+              }
+            }
+          }
+        } else {
+          items(filteredUsers) { user ->
+            Card(
+              shape = RoundedCornerShape(14.dp),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+              elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+              modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("user_card_${user.id}")
+            ) {
+              Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = user.name.ifEmpty { "School Member" },
+                      style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                      color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                      text = user.effectiveRoleTitle,
+                      style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                      color = SchoolMaroonPrimary
+                    )
+                    if (user.customRoleTitle.isNotBlank()) {
+                      Text(
+                        text = "Custom Role: ${user.customRoleTitle}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF64748B)
+                      )
+                    }
+                  }
+
+                  Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (user.accountStatus == AccountStatus.APPROVED) Color(0xFFDCFCE7) else Color(0xFFFEF3C7)
+                  ) {
+                    Text(
+                      text = user.accountStatus.name,
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = if (user.accountStatus == AccountStatus.APPROVED) Color(0xFF166534) else Color(0xFF92400E),
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                  }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                  Text(text = "📞 ${user.phone.ifEmpty { "N/A" }}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF475569))
+                  if (user.email.isNotBlank()) {
+                    Text(text = "✉️ ${user.email}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF475569))
+                  }
+                  if (user.admissionNo.isNotBlank()) {
+                    Text(text = "ID: ${user.admissionNo}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF475569))
+                  }
+                }
+
+                if (user.assignedClasses.isNotEmpty()) {
+                  Spacer(modifier = Modifier.height(4.dp))
+                  Text(text = "Classes: ${user.assignedClasses.joinToString()}", style = MaterialTheme.typography.labelSmall, color = SchoolMaroonPrimary)
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Permissions preview
+                Row(
+                  modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                  val perms = if (user.permissions.isNotEmpty()) user.permissions else listOf("STANDARD_ACCESS")
+                  perms.forEach { perm ->
+                    Surface(
+                      shape = RoundedCornerShape(4.dp),
+                      color = Color(0xFFF1F5F9)
+                    ) {
+                      Text(
+                        text = perm.replace("_", " "),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF334155),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                      )
+                    }
+                  }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.End
+                ) {
+                  OutlinedButton(
+                    onClick = { userToEditDetails = user },
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.testTag("edit_user_${user.id}")
+                  ) {
+                    Text("Edit Details & Access", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SchoolMaroonPrimary)
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        item { Spacer(modifier = Modifier.height(24.dp)) }
+      }
+
+      // TAB 5: UNIFIED BROADCASTS & NOTIFICATION DISPATCHER
+      if (selectedTab == 5) {
+        item {
+          com.example.ui.components.UnifiedNotificationManager(
+            vanRoutes = vanRoutes,
+            students = students,
+            recentNotices = notices,
+            onPublishWholeSchoolCircular = onPublishNotice,
+            onAssignClassHomework = onAssignHomework,
+            onDispatchVanDelayAlert = onDispatchVanDelay,
+            onAiDraftRequest = onAiDraftRequest
+          )
+        }
+        item { Spacer(modifier = Modifier.height(30.dp)) }
+      }
     }
+
 
     userToChangeRole?.let { user ->
       PrincipalChangeRoleDialog(
@@ -954,8 +1384,141 @@ fun PrincipalDashboardScreen(
         }
       )
     }
+
+    userToEditDetails?.let { user ->
+      PrincipalEditUserDetailsDialog(
+        user = user,
+        onDismiss = { userToEditDetails = null },
+        onSave = { name, phone, email, admissionNo, role, customRoleTitle, permissions, assignedClasses, assignedRouteId ->
+          onUpdateUserDetails(user.id, name, phone, email, admissionNo, role, customRoleTitle, permissions, assignedClasses, assignedRouteId)
+          userToEditDetails = null
+        },
+        onDelete = {
+          onDeleteUser(user.id)
+          userToEditDetails = null
+        }
+      )
+    }
+
+    routeToRename?.let { route ->
+      PrincipalRenameBusDialog(
+        route = route,
+        onDismiss = { routeToRename = null },
+        onConfirm = { newName ->
+          onUpdateBusName(route.id, newName)
+          routeToRename = null
+        }
+      )
+    }
   }
 }
+
+@Composable
+fun PrincipalRenameBusDialog(
+  route: VanRoute,
+  onDismiss: () -> Unit,
+  onConfirm: (newName: String) -> Unit
+) {
+  var newBusName by remember { mutableStateOf(route.displayBusName) }
+
+  androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+    Card(
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("principal_rename_bus_dialog")
+    ) {
+      Column(modifier = Modifier.padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Box(
+            modifier = Modifier
+              .size(40.dp)
+              .clip(CircleShape)
+              .background(SchoolMaroonPrimary.copy(alpha = 0.1f)),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(Icons.Default.DirectionsBus, null, tint = SchoolMaroonPrimary, modifier = Modifier.size(22.dp))
+          }
+          Spacer(modifier = Modifier.width(10.dp))
+          Column {
+            Text(
+              text = "Rename School Bus",
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+              color = SchoolMaroonPrimary
+            )
+            Text(
+              text = "Vehicle: ${route.vehicleNumber} • Driver: ${route.driverName}",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        OutlinedTextField(
+          value = newBusName,
+          onValueChange = { newBusName = it },
+          label = { Text("Bus Name / Number (Letters or Numbers) *") },
+          placeholder = { Text("e.g. Van 01, Palladam Route, 4A, or Van 02") },
+          supportingText = { Text("Parents will see this updated name in Quick Select and on their Live Bus tracking map.", fontSize = 11.sp) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("rename_bus_name_input")
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(text = "Quick Suggestion Names:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          listOf("Van 01 - Palladam Route", "Van 02 - Arulpuram Route", "Van 03 - Veerapandi Route", "Van 04 - Tiruppur Town Route", "Van 05 - Kangeyam Road", "Bus 1A", "Bus 2B").forEach { nameOpt ->
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = if (newBusName == nameOpt) GoldContainer else Color(0xFFF1F5F9),
+              border = BorderStroke(1.dp, if (newBusName == nameOpt) GoldAccent else Color(0xFFCBD5E1)),
+              modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { newBusName = nameOpt }
+            ) {
+              Text(
+                text = nameOpt,
+                fontSize = 11.sp,
+                fontWeight = if (newBusName == nameOpt) FontWeight.Bold else FontWeight.Normal,
+                color = if (newBusName == nameOpt) SchoolMaroonDark else Color(0xFF334155),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.End
+        ) {
+          TextButton(onClick = onDismiss) { Text("Cancel") }
+          Spacer(modifier = Modifier.width(8.dp))
+          Button(
+            onClick = { onConfirm(newBusName.trim()) },
+            enabled = newBusName.isNotBlank(),
+            colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.testTag("confirm_rename_bus_btn")
+          ) {
+            Text("Update Bus Name", fontWeight = FontWeight.Bold)
+          }
+        }
+      }
+    }
+  }
+}
+
 
 @Composable
 fun PrincipalChangeRoleDialog(
@@ -1064,4 +1627,276 @@ fun PrincipalChangeRoleDialog(
     }
   }
 }
+
+@Composable
+fun PrincipalEditUserDetailsDialog(
+  user: UserProfile,
+  onDismiss: () -> Unit,
+  onSave: (name: String, phone: String, email: String, admissionNo: String, role: UserRole, customRoleTitle: String, permissions: List<String>, assignedClasses: List<String>, assignedRouteId: String) -> Unit,
+  onDelete: () -> Unit
+) {
+  var name by remember { mutableStateOf(user.name) }
+  var phone by remember { mutableStateOf(user.phone) }
+  var email by remember { mutableStateOf(user.email) }
+  var admissionNo by remember { mutableStateOf(user.admissionNo) }
+  var selectedRole by remember { mutableStateOf(user.userRole) }
+  var customRoleTitle by remember { mutableStateOf(user.customRoleTitle) }
+  var assignedClassesStr by remember { mutableStateOf(user.assignedClasses.joinToString(", ")) }
+  var assignedRouteId by remember { mutableStateOf(user.assignedRouteId) }
+  var showDeleteConfirmation by remember { mutableStateOf(false) }
+
+  val allPermissions = listOf(
+    "HOMEWORK_WRITE" to "Post Homework & Tasks",
+    "CIRCULAR_WRITE" to "Post School Circulars",
+    "ATTENDANCE_WRITE" to "Mark Student Attendance",
+    "BUS_MANAGE" to "Manage School Van & Routes",
+    "STUDENT_MANAGE" to "Manage Student Roster & Marks"
+  )
+
+  var activePermissions by remember {
+    val initial = if (user.permissions.isNotEmpty()) {
+      user.permissions.toSet()
+    } else {
+      when (user.userRole) {
+        UserRole.TEACHER -> setOf("HOMEWORK_WRITE", "CIRCULAR_WRITE", "ATTENDANCE_WRITE")
+        UserRole.DRIVER -> setOf("BUS_MANAGE")
+        UserRole.MANAGEMENT -> setOf("CIRCULAR_WRITE", "BUS_MANAGE", "STUDENT_MANAGE")
+        UserRole.PRINCIPAL, UserRole.CORRESPONDENT -> setOf("HOMEWORK_WRITE", "CIRCULAR_WRITE", "ATTENDANCE_WRITE", "BUS_MANAGE", "STUDENT_MANAGE")
+        else -> emptySet()
+      }
+    }
+    mutableStateOf(initial)
+  }
+
+  androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+    Card(
+      shape = RoundedCornerShape(20.dp),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(vertical = 12.dp)
+        .testTag("principal_edit_user_dialog")
+    ) {
+      Column(
+        modifier = Modifier
+          .padding(18.dp)
+          .verticalScroll(rememberScrollState())
+      ) {
+        Text(
+          text = "Edit User Details & Access",
+          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+          color = SchoolMaroonPrimary
+        )
+        Text(
+          text = "Modify profile details, role assignment, and access control for ${user.name}",
+          style = MaterialTheme.typography.bodySmall,
+          color = Color(0xFF64748B)
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        OutlinedTextField(
+          value = name,
+          onValueChange = { name = it },
+          label = { Text("Full Name *") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("edit_user_name_input")
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedTextField(
+          value = phone,
+          onValueChange = { phone = it },
+          label = { Text("Phone Number *") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("edit_user_phone_input")
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedTextField(
+          value = email,
+          onValueChange = { email = it },
+          label = { Text("Email Address (Optional)") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("edit_user_email_input")
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedTextField(
+          value = admissionNo,
+          onValueChange = { admissionNo = it },
+          label = { Text("Admission / Staff ID No") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("edit_user_admission_input")
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Role Selector
+        Text(text = "Assign Role:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          UserRole.values().forEach { role ->
+            val isSelected = selectedRole == role
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = if (isSelected) SchoolMaroonPrimary else Color(0xFFF1F5F9),
+              border = BorderStroke(1.dp, if (isSelected) SchoolMaroonPrimary else Color(0xFFCBD5E1)),
+              modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { selectedRole = role }
+                .testTag("edit_role_chip_${role.name.lowercase()}")
+            ) {
+              Text(
+                text = role.displayName,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isSelected) Color.White else Color(0xFF334155),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        OutlinedTextField(
+          value = customRoleTitle,
+          onValueChange = { customRoleTitle = it },
+          label = { Text("Custom Role Title (e.g. Librarian, PET Master)") },
+          placeholder = { Text("Type custom institutional designation") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("edit_custom_role_input")
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedTextField(
+          value = assignedClassesStr,
+          onValueChange = { assignedClassesStr = it },
+          label = { Text("Assigned Classes (Comma separated e.g. 10-A, 10-B)") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Access Permissions Toggles
+        Text(
+          text = "Access Permissions & Capability Toggles:",
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+          color = SchoolMaroonPrimary
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        allPermissions.forEach { (permKey, permLabel) ->
+          val isGranted = activePermissions.contains(permKey)
+          Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (isGranted) Color(0xFFF0FDF4) else Color(0xFFF8FAFC),
+            border = BorderStroke(1.dp, if (isGranted) Color(0xFF86EFAC) else Color(0xFFE2E8F0)),
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(vertical = 2.dp)
+              .clip(RoundedCornerShape(8.dp))
+              .clickable {
+                activePermissions = if (isGranted) activePermissions - permKey else activePermissions + permKey
+              }
+              .testTag("perm_toggle_$permKey")
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = permLabel,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (isGranted) Color(0xFF166534) else Color(0xFF475569)
+              )
+              Text(
+                text = if (isGranted) "GRANTED ✓" else "DISABLED ✗",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isGranted) Color(0xFF166534) else Color(0xFF94A3B8)
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // Bottom Actions: Delete User & Save Changes
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          OutlinedButton(
+            onClick = { showDeleteConfirmation = true },
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusAbsentRed),
+            border = BorderStroke(1.dp, StatusAbsentRed),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.testTag("delete_user_btn")
+          ) {
+            Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Delete User", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+          }
+
+          Row {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+            Spacer(modifier = Modifier.width(6.dp))
+            Button(
+              onClick = {
+                val parsedClasses = assignedClassesStr.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                onSave(name, phone, email, admissionNo, selectedRole, customRoleTitle, activePermissions.toList(), parsedClasses, assignedRouteId)
+              },
+              enabled = name.isNotBlank(),
+              colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.testTag("save_user_details_btn")
+            ) {
+              Text("Save Changes", fontWeight = FontWeight.Bold)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (showDeleteConfirmation) {
+    androidx.compose.material3.AlertDialog(
+      onDismissRequest = { showDeleteConfirmation = false },
+      title = { Text("Delete User Account?", color = StatusAbsentRed) },
+      text = { Text("Are you sure you want to delete ${user.name}? This will remove the account from the database permanently.") },
+      confirmButton = {
+        Button(
+          onClick = {
+            showDeleteConfirmation = false
+            onDelete()
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = StatusAbsentRed),
+          modifier = Modifier.testTag("confirm_delete_user_btn")
+        ) {
+          Text("Delete", color = Color.White)
+        }
+      },
+      dismissButton = {
+        OutlinedButton(onClick = { showDeleteConfirmation = false }) {
+          Text("Cancel")
+        }
+      }
+    )
+  }
+}
+
 

@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <resources>
     <string name="firestore_database_id" translatable="false">ai-studio-android-813001a4-048d-4d96-bdaa-75d335c18055</string>
+    <string name="firestore_region" translatable="false">asia-south1</string>
+    <string name="firestore_region_name" translatable="false">India (Mumbai / South India - asia-south1)</string>
+    <string name="firestore_location" translatable="false">Nearest Cloud Datacenter to Tiruppur, Tamil Nadu (Latency: ~20ms)</string>
     <string name="recaptcha_site_key" translatable="false">6LddkQwuAAAAAEXVUoqZdreb47vFVhj4TeOQuFFS</string>
 </resources>

@@ -32,6 +32,11 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
@@ -88,14 +93,21 @@ import com.example.data.model.AppLanguage
 import com.example.data.model.ChildRegistrationData
 import com.example.data.model.SchoolLanguageStrings
 import com.example.ui.theme.StatusPresentGreen
+import com.example.ui.theme.StatusAbsentRed
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.FactCheck
+import com.example.data.model.AccountCreationLog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AuthScreen(
   currentLanguage: AppLanguage = AppLanguage.ENGLISH,
   existingUsers: List<UserProfile> = emptyList(),
+  activeBusNames: List<String> = emptyList(),
+  staffContacts: List<com.example.data.model.StaffContact> = emptyList(),
   onLanguageChange: (AppLanguage) -> Unit = {},
-  onLogin: (identifier: String, role: UserRole) -> Unit,
+  onLogin: (identifier: String, role: UserRole, enteredBusName: String) -> Unit,
   onRegister: (
     name: String,
     phone: String,
@@ -108,10 +120,17 @@ fun AuthScreen(
     driverVanDetails: String,
     classTeacherFor: String,
     subjectSpecialization: String,
-    subjectClasses: List<String>
+    subjectClasses: List<String>,
+    customRole: String,
+    dob: String,
+    usesSchoolVan: Boolean,
+    vanName: String,
+    isAlsoParent: Boolean,
+    classSubjectsMap: Map<String, String>
   ) -> Unit,
+
   onGoogleSignIn: () -> Unit,
-  onQuickDemoSwitch: (UserRole) -> Unit,
+  onQuickDemoSwitch: (UserRole) -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   var selectedTab by remember { mutableIntStateOf(0) } // 0: Login, 1: Register
@@ -206,6 +225,8 @@ fun AuthScreen(
         RegisterContent(
           currentLanguage = currentLanguage,
           existingUsers = existingUsers,
+          activeBusNames = activeBusNames,
+          staffContacts = staffContacts,
           onLanguageChange = onLanguageChange,
           onRegister = onRegister
         )
@@ -217,72 +238,34 @@ fun AuthScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginContent(
-  onLogin: (identifier: String, role: UserRole) -> Unit,
+  onLogin: (identifier: String, role: UserRole, enteredBusName: String) -> Unit,
   onGoogleSignIn: () -> Unit,
   onQuickRoleLogin: (UserRole) -> Unit = {}
 ) {
   var identifier by remember { mutableStateOf("") }
   var selectedRole by remember { mutableStateOf(UserRole.PARENT) }
+  var enteredDriverBusName by remember { mutableStateOf("Van 01 - Palladam Route") }
   var roleDropdownExpanded by remember { mutableStateOf(false) }
 
   Column(modifier = Modifier.fillMaxWidth()) {
-    // 1. Role Selection Portal Cards (Direct 1-tap authenticated portal access)
-    Text(
-      text = "Select Portal to Sign In",
-      style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-      color = SchoolMaroonPrimary
-    )
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-      text = "Only authorized personnel and parents have access to their assigned portal:",
-      style = MaterialTheme.typography.bodySmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-
-    Spacer(modifier = Modifier.height(12.dp))
-
-    // List of 6 Role Access Cards
-    val roleConfigs = listOf(
-      Triple(UserRole.PARENT, "Parent Portal", "Murugan P. • 2 Linked Children (Kavin & Nithya)"),
-      Triple(UserRole.TEACHER, "Faculty Portal", "Mrs. Revathi Ramanathan • Class Teacher (10-A) & Maths"),
-      Triple(UserRole.DRIVER, "Driver Console", "Thiru. Shanmugam K. • Route #04 Salem"),
-      Triple(UserRole.PRINCIPAL, "Principal Executive Portal", "Dr. A. Senthil Kumar • Master Oversight"),
-      Triple(UserRole.MANAGEMENT, "School Office Staff Portal", "Thiru. S. Ramanathan • Administrative Office (Admissions & Fees)"),
-      Triple(UserRole.CORRESPONDENT, "Correspondent & Trust Board", "Thiru. S. Jayanthi Chettiar • Institutional Governance & Trust")
-    )
-
-    roleConfigs.forEach { (role, title, subtitle) ->
-      Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-          containerColor = if (selectedRole == role) SchoolMaroonPrimary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
-        ),
-        border = androidx.compose.foundation.BorderStroke(
-          width = if (selectedRole == role) 2.dp else 1.dp,
-          color = if (selectedRole == role) SchoolMaroonPrimary else Color(0xFFE2E8F0)
-        ),
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(vertical = 4.dp)
-          .clickable {
-            selectedRole = role
-            onQuickRoleLogin(role)
-          }
-          .testTag("portal_card_${role.name.lowercase()}")
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically
-        ) {
+    // Real Institutional Credential Sign-In Card
+    Card(
+      shape = RoundedCornerShape(16.dp),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Column(modifier = Modifier.padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
           Box(
             modifier = Modifier
-              .size(38.dp)
+              .size(42.dp)
               .clip(CircleShape)
-              .background(if (selectedRole == role) SchoolMaroonPrimary else GoldContainer),
+              .background(SchoolMaroonPrimary.copy(alpha = 0.1f)),
             contentAlignment = Alignment.Center
           ) {
             Icon(
-              imageVector = when (role) {
+              imageVector = when (selectedRole) {
                 UserRole.PARENT -> Icons.Default.Person
                 UserRole.TEACHER -> Icons.Default.School
                 UserRole.DRIVER -> Icons.Default.DirectionsBus
@@ -291,74 +274,26 @@ fun LoginContent(
                 UserRole.CORRESPONDENT -> Icons.Default.AccountBalance
               },
               contentDescription = null,
-              tint = if (selectedRole == role) Color.White else SchoolMaroonDark,
-              modifier = Modifier.size(20.dp)
+              tint = SchoolMaroonPrimary,
+              modifier = Modifier.size(24.dp)
             )
           }
-
           Spacer(modifier = Modifier.width(12.dp))
-
-          Column(modifier = Modifier.weight(1f)) {
+          Column {
             Text(
-              text = title,
-              style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-              color = if (selectedRole == role) SchoolMaroonPrimary else MaterialTheme.colorScheme.onSurface
+              text = "Sign In to School Portal",
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+              color = SchoolMaroonPrimary
             )
             Text(
-              text = subtitle,
-              style = MaterialTheme.typography.labelSmall,
+              text = "Enter your registered credentials below",
+              style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant
             )
           }
-
-          Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = if (selectedRole == role) SchoolMaroonPrimary else Color(0xFFF1F5F9)
-          ) {
-            Text(
-              text = "Enter",
-              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-              color = if (selectedRole == role) Color.White else Color(0xFF475569),
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-            )
-          }
         }
-      }
-    }
 
-    Spacer(modifier = Modifier.height(16.dp))
-
-    // 2. Or Manual Credentials Sign-In
-    Card(
-      shape = RoundedCornerShape(16.dp),
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-      elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-      modifier = Modifier.fillMaxWidth()
-    ) {
-      Column(modifier = Modifier.padding(16.dp)) {
-        Text(
-          text = "Or Sign In with Credentials",
-          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-          color = SchoolMaroonPrimary
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        OutlinedTextField(
-          value = identifier,
-          onValueChange = { identifier = it },
-          label = { Text("Admission No / Phone / Email") },
-          placeholder = { Text("e.g. JMHSS-2024-1001 or 9842154321") },
-          leadingIcon = {
-            Icon(Icons.Default.Badge, contentDescription = null, tint = SchoolMaroonPrimary)
-          },
-          singleLine = true,
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("login_identifier_input")
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         // Role selector dropdown
         ExposedDropdownMenuBox(
@@ -369,7 +304,21 @@ fun LoginContent(
             value = selectedRole.displayName,
             onValueChange = {},
             readOnly = true,
-            label = { Text("Selected Role") },
+            label = { Text("Portal Role") },
+            leadingIcon = {
+              Icon(
+                imageVector = when (selectedRole) {
+                  UserRole.PARENT -> Icons.Default.Person
+                  UserRole.TEACHER -> Icons.Default.School
+                  UserRole.DRIVER -> Icons.Default.DirectionsBus
+                  UserRole.PRINCIPAL -> Icons.Default.Security
+                  UserRole.MANAGEMENT -> Icons.Default.Badge
+                  UserRole.CORRESPONDENT -> Icons.Default.AccountBalance
+                },
+                contentDescription = null,
+                tint = SchoolMaroonPrimary
+              )
+            },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleDropdownExpanded) },
             modifier = Modifier
               .menuAnchor()
@@ -380,9 +329,14 @@ fun LoginContent(
             expanded = roleDropdownExpanded,
             onDismissRequest = { roleDropdownExpanded = false }
           ) {
-            UserRole.values().forEach { role ->
+            UserRole.entries.forEach { role ->
               DropdownMenuItem(
-                text = { Text(role.displayName) },
+                text = {
+                  Column {
+                    Text(role.displayName, fontWeight = FontWeight.Bold)
+                    Text(role.roleDescription, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  }
+                },
                 onClick = {
                   selectedRole = role
                   roleDropdownExpanded = false
@@ -392,21 +346,104 @@ fun LoginContent(
           }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        OutlinedTextField(
+          value = identifier,
+          onValueChange = { identifier = it },
+          label = {
+            Text(
+              when (selectedRole) {
+                UserRole.PARENT -> "Your Name / Mobile / Admission No"
+                UserRole.TEACHER -> "Teacher Name / Phone / Email"
+                UserRole.DRIVER -> "Driver Name / Phone"
+                UserRole.PRINCIPAL -> "Principal Name / Email / Phone"
+                UserRole.MANAGEMENT -> "Staff Name / Phone / Email"
+                UserRole.CORRESPONDENT -> "Correspondent Name / Phone"
+              }
+            )
+          },
+          placeholder = {
+            Text(
+              when (selectedRole) {
+                UserRole.PARENT -> "e.g. Murugan P. or 9842154321"
+                UserRole.TEACHER -> "e.g. Mrs. Revathi or 9443211223"
+                UserRole.DRIVER -> "e.g. Shanmugam or 9789033445"
+                UserRole.PRINCIPAL -> "e.g. Dr. Senthil Kumar or 9840099881"
+                UserRole.MANAGEMENT -> "e.g. S. Ramanathan or 9444055667"
+                UserRole.CORRESPONDENT -> "e.g. Jayanthi Chettiar or 9443200001"
+              }
+            )
+          },
+          leadingIcon = {
+            Icon(Icons.Default.Badge, contentDescription = null, tint = SchoolMaroonPrimary)
+          },
+          singleLine = true,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("login_identifier_input")
+        )
+
+        if (selectedRole == UserRole.DRIVER) {
+          Spacer(modifier = Modifier.height(12.dp))
+          OutlinedTextField(
+            value = enteredDriverBusName,
+            onValueChange = { enteredDriverBusName = it },
+            label = { Text("Driver Bus / Van Name *") },
+            placeholder = { Text("e.g. Van 01 - Palladam Route or 4A") },
+            supportingText = { Text("This bus name will be collected and offered in Parent Quick Select.", fontSize = 11.sp) },
+            leadingIcon = {
+              Icon(Icons.Default.DirectionsBus, contentDescription = null, tint = SchoolMaroonPrimary)
+            },
+            singleLine = true,
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("driver_login_bus_name_input")
+          )
+
+          Spacer(modifier = Modifier.height(4.dp))
+          Text(text = "Quick Select Bus Name:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SchoolMaroonPrimary)
+          Spacer(modifier = Modifier.height(4.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            listOf("Van 01 - Palladam Route", "Van 02 - Arulpuram Route", "Van 03 - Veerapandi Route", "Van 04 - Tiruppur Town Route", "Van 05 - Kangeyam Road").forEach { bOpt ->
+              Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (enteredDriverBusName == bOpt) GoldContainer else Color(0xFFF1F5F9),
+                border = BorderStroke(1.dp, if (enteredDriverBusName == bOpt) GoldAccent else Color(0xFFCBD5E1)),
+                modifier = Modifier
+                  .clip(RoundedCornerShape(8.dp))
+                  .clickable { enteredDriverBusName = bOpt }
+              ) {
+                Text(
+                  text = bOpt,
+                  fontSize = 11.sp,
+                  fontWeight = if (enteredDriverBusName == bOpt) FontWeight.Bold else FontWeight.Normal,
+                  color = if (enteredDriverBusName == bOpt) SchoolMaroonDark else Color(0xFF334155),
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+              }
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         Button(
-          onClick = { onLogin(identifier, selectedRole) },
+          onClick = { onLogin(identifier, selectedRole, if (selectedRole == UserRole.DRIVER) enteredDriverBusName else "") },
           colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
           shape = RoundedCornerShape(10.dp),
           modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(50.dp)
             .testTag("login_submit_btn")
         ) {
-          Text("Sign In to ${selectedRole.displayName} Portal", fontWeight = FontWeight.Bold)
+          Text("Sign In to ${selectedRole.displayName} Portal", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -446,6 +483,198 @@ fun LoginContent(
         }
       }
     }
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    // Institutional Notice & Credentials Reference Card
+    Surface(
+      shape = RoundedCornerShape(14.dp),
+      color = Color(0xFFF8FAFC),
+      border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0)),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Column(modifier = Modifier.padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(Icons.Default.Info, contentDescription = null, tint = SchoolMaroonPrimary, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Institutional Portal Access Guide",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = SchoolMaroonPrimary
+          )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          text = "• Enrolled Parents: Enter student Admission No (e.g. JMHSS-2024-1001) or registered mobile (+91 98421 54321).\n• Teaching Faculty: Enter staff email (e.g. revathi.teacher@jmhss.edu.in) or mobile.\n• Transport Drivers: Enter driver mobile (+91 97890 33445).\n• First-Time Institutional Setup: Register the Principal or Correspondent account via 'New Registration' above. Once created, institutional head accounts are locked.",
+          style = MaterialTheme.typography.bodySmall,
+          color = Color(0xFF475569),
+          lineHeight = 18.sp
+        )
+      }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+
+    // Direct Chrome APK Download & Distribution Guide Card
+    var showDownloadGuideDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    Surface(
+      shape = RoundedCornerShape(14.dp),
+      color = Color(0xFFEFF6FF),
+      border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFBFDBFE)),
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("chrome_download_card")
+    ) {
+      Column(modifier = Modifier.padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(Icons.Default.Download, contentDescription = null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(20.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Chrome Direct APK Download & Sharing",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = Color(0xFF1E40AF)
+          )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          text = "Install JMHSS directly on parents', teachers', or drivers' phones by searching in Chrome or downloading via the official school portal.",
+          style = MaterialTheme.typography.bodySmall,
+          color = Color(0xFF1E3A8A),
+          lineHeight = 17.sp
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          OutlinedButton(
+            onClick = {
+              val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(
+                  Intent.EXTRA_SUBJECT,
+                  "Jayanthi Matric Higher Secondary School App Download"
+                )
+                putExtra(
+                  Intent.EXTRA_TEXT,
+                  "Download the official Jayanthi Matric Higher Secondary School (JMHSS) Android App directly from Chrome:\n\n🌐 Search 'Jayanthi Matric Higher Secondary School' in Chrome or open: https://jayanthimatric.edu.in/download\n\nDirect APK download link: https://jayanthimatric.edu.in/JMHSS-School-app-debug.apk\n\nFeatures: Live School Bus GPS tracking, student attendance, birthday greetings, and digital exam marks!"
+                )
+              }
+              context.startActivity(Intent.createChooser(shareIntent, "Share JMHSS Download Link"))
+            },
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier
+              .weight(1f)
+              .height(40.dp)
+              .testTag("share_apk_btn")
+          ) {
+            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFF1D4ED8))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Share Link", fontSize = 12.sp, color = Color(0xFF1D4ED8), fontWeight = FontWeight.SemiBold)
+          }
+
+          Button(
+            onClick = { showDownloadGuideDialog = true },
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier
+              .weight(1f)
+              .height(40.dp)
+              .testTag("how_to_install_btn")
+          ) {
+            Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Chrome Guide", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+          }
+        }
+      }
+    }
+
+    if (showDownloadGuideDialog) {
+      Dialog(onDismissRequest = { showDownloadGuideDialog = false }) {
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(8.dp)
+        ) {
+          Column(
+            modifier = Modifier
+              .padding(20.dp)
+              .verticalScroll(rememberScrollState())
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Box(
+                modifier = Modifier
+                  .size(36.dp)
+                  .clip(CircleShape)
+                  .background(Color(0xFFDBEAFE)),
+                contentAlignment = Alignment.Center
+              ) {
+                Icon(Icons.Default.Download, contentDescription = null, tint = Color(0xFF1D4ED8))
+              }
+              Spacer(modifier = Modifier.width(10.dp))
+              Column {
+                Text(
+                  "Chrome Direct APK Guide",
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 16.sp,
+                  color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                  "Jayanthi Matric Hr. Sec. School",
+                  fontSize = 12.sp,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+              }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+              text = "How to download & install on other Android phones:",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val steps = listOf(
+              "1. Search 'Jayanthi Matric Higher Secondary School' in Google Chrome or open the school portal link.",
+              "2. Tap 'Download APK Directly' (JMHSS-School-app-debug.apk).",
+              "3. When Chrome asks 'File might be harmful. Do you want to download anyway?', tap 'Download anyway'.",
+              "4. Once downloaded, tap 'Open'. If Chrome asks for permission to install, tap 'Settings' -> enable 'Allow from this source'.",
+              "5. Tap 'Install'. Once installed, open JMHSS and sign in using your mobile number or admission number!"
+            )
+
+            steps.forEach { step ->
+              Text(
+                text = step,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 4.dp),
+                lineHeight = 18.sp
+              )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+              onClick = { showDownloadGuideDialog = false },
+              colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("close_download_guide_btn")
+            ) {
+              Text("Understood", fontWeight = FontWeight.Bold)
+            }
+          }
+        }
+      }
+    }
   }
 }
 
@@ -454,6 +683,8 @@ fun LoginContent(
 fun RegisterContent(
   currentLanguage: AppLanguage = AppLanguage.ENGLISH,
   existingUsers: List<UserProfile> = emptyList(),
+  activeBusNames: List<String> = emptyList(),
+  staffContacts: List<com.example.data.model.StaffContact> = emptyList(),
   onLanguageChange: (AppLanguage) -> Unit = {},
   onRegister: (
     name: String,
@@ -467,94 +698,99 @@ fun RegisterContent(
     driverVanDetails: String,
     classTeacherFor: String,
     subjectSpecialization: String,
-    subjectClasses: List<String>
+    subjectClasses: List<String>,
+    customRole: String,
+    dob: String,
+    usesSchoolVan: Boolean,
+    vanName: String,
+    isAlsoParent: Boolean,
+    classSubjectsMap: Map<String, String>
   ) -> Unit
 ) {
-  val hasPrincipalAccount = existingUsers.any { it.userRole == UserRole.PRINCIPAL }
-  val availableRoles = remember(hasPrincipalAccount) {
-    if (hasPrincipalAccount) {
-      UserRole.entries.filter { it != UserRole.PRINCIPAL }
-    } else {
-      UserRole.entries
+
+  val hasPrincipalAccount = existingUsers.any {
+    it.userRole == UserRole.PRINCIPAL ||
+    it.role.equals("PRINCIPAL", ignoreCase = true) ||
+    it.customRoleTitle.contains("Principal", ignoreCase = true)
+  }
+  val hasCorrespondentAccount = existingUsers.any {
+    it.userRole == UserRole.CORRESPONDENT ||
+    it.role.equals("CORRESPONDENT", ignoreCase = true) ||
+    it.customRoleTitle.contains("Correspondent", ignoreCase = true)
+  }
+  val availableRoles = remember(hasPrincipalAccount, hasCorrespondentAccount) {
+    UserRole.entries.filter { role ->
+      !(role == UserRole.PRINCIPAL && hasPrincipalAccount) &&
+      !(role == UserRole.CORRESPONDENT && hasCorrespondentAccount)
     }
   }
 
   var selectedLanguage by remember { mutableStateOf(currentLanguage) }
   var name by remember { mutableStateOf("") }
+  var dob by remember { mutableStateOf("") }
   var phone by remember { mutableStateOf("") }
   var email by remember { mutableStateOf("") }
-  var selectedRole by remember { mutableStateOf(if (hasPrincipalAccount) UserRole.PARENT else UserRole.PARENT) }
+  var selectedRole by remember(availableRoles) {
+    mutableStateOf(
+      if (availableRoles.contains(UserRole.PARENT)) UserRole.PARENT
+      else availableRoles.firstOrNull() ?: UserRole.TEACHER
+    )
+  }
+
+  androidx.compose.runtime.LaunchedEffect(hasPrincipalAccount, hasCorrespondentAccount) {
+    if (hasPrincipalAccount && selectedRole == UserRole.PRINCIPAL) {
+      selectedRole = availableRoles.firstOrNull { it != UserRole.PRINCIPAL } ?: UserRole.PARENT
+    }
+    if (hasCorrespondentAccount && selectedRole == UserRole.CORRESPONDENT) {
+      selectedRole = availableRoles.firstOrNull { it != UserRole.CORRESPONDENT } ?: UserRole.PARENT
+    }
+  }
   var assignedClass by remember { mutableStateOf("10-A") }
   var roleDropdownExpanded by remember { mutableStateOf(false) }
+  var isCustomRoleMode by remember { mutableStateOf(false) }
+  var customRoleInput by remember { mutableStateOf("") }
+  var isAlsoParent by remember { mutableStateOf(false) }
+  var usesSchoolVan by remember { mutableStateOf(false) }
+  var vanName by remember { mutableStateOf("Van 01 - Palladam Route") }
 
   // Teacher specific multi-class state
   var isClassTeacher by remember { mutableStateOf(true) }
   var classTeacherFor by remember { mutableStateOf("10-A") }
   var subjectSpecialization by remember { mutableStateOf("Mathematics") }
   var selectedSubjectClasses by remember { mutableStateOf(listOf("9-A", "9-B", "10-A", "10-B")) }
-
-  // Driver vehicle details
-  var driverVanDetails by remember { mutableStateOf("Van 04 - TN 30 BD 4589") }
-
-  // Default child templates for up to 5 children
-  val initialChildTemplates = remember {
-    listOf(
-      ChildRegistrationData(
-        name = "Kavin M.",
-        admissionNo = "JMHSS-2024-1001",
-        dob = "2010-10-28",
-        grade = "10",
-        section = "A",
-        gender = "Male",
-        usesSchoolVan = true,
-        vanStop = "Ammapet Main Road"
-      ),
-      ChildRegistrationData(
-        name = "Nithya M.",
-        admissionNo = "JMHSS-2024-1002",
-        dob = "2014-04-15",
-        grade = "6",
-        section = "B",
-        gender = "Female",
-        usesSchoolVan = false,
-        vanStop = ""
-      ),
-      ChildRegistrationData(
-        name = "Ananya M.",
-        admissionNo = "JMHSS-2024-1006",
-        dob = "2019-07-22",
-        grade = "1",
-        section = "A",
-        gender = "Female",
-        usesSchoolVan = false,
-        vanStop = ""
-      ),
-      ChildRegistrationData(
-        name = "Tharun M.",
-        admissionNo = "JMHSS-2024-1007",
-        dob = "2008-01-18",
-        grade = "12",
-        section = "B",
-        gender = "Male",
-        usesSchoolVan = true,
-        vanStop = "Salem Old Bus Stand"
-      ),
-      ChildRegistrationData(
-        name = "Yazhini M.",
-        admissionNo = "JMHSS-2024-1008",
-        dob = "2016-09-10",
-        grade = "4",
-        section = "C",
-        gender = "Female",
-        usesSchoolVan = false,
-        vanStop = ""
+  var classSubjectsMap by remember {
+    mutableStateOf(
+      mapOf(
+        "10-A" to "Mathematics",
+        "10-B" to "Mathematics",
+        "9-A" to "Physics",
+        "9-B" to "Science"
       )
     )
   }
 
-  // Parent Multi-Child Registration State (Up to 5 Children)
+  // Dialog state for parents viewing their children's teachers contact
+  var viewingTeachersForChild by remember { mutableStateOf<ChildRegistrationData?>(null) }
+
+  // Driver vehicle details
+  var driverVanDetails by remember { mutableStateOf("Van 04 - TN 30 BD 4589") }
+
+  // Parent child registration state (Starts with 1 clean child, expandable up to 5)
+  val createBlankChild: (Int) -> ChildRegistrationData = { idx ->
+    ChildRegistrationData(
+      name = "",
+      admissionNo = "",
+      dob = "",
+      grade = "Pre-KG",
+      section = "A",
+      gender = if (idx % 2 == 0) "Male" else "Female",
+      usesSchoolVan = false,
+      vanStop = ""
+    )
+  }
+
   var registeredChildren by remember {
-    mutableStateOf(initialChildTemplates.take(2))
+    mutableStateOf(listOf(createBlankChild(0)))
   }
   var activeChildTabIndex by remember { mutableStateOf(0) }
 
@@ -566,13 +802,13 @@ fun RegisterContent(
   ) {
     Column(modifier = Modifier.padding(20.dp)) {
       Text(
-        text = "Register School Account",
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+        text = SchoolLanguageStrings.newRegistration(selectedLanguage),
+        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
         color = SchoolMaroonPrimary
       )
       Spacer(modifier = Modifier.height(4.dp))
       Text(
-        text = "Submitted details will be sent directly to the Principal for verification and role approval.",
+        text = "Please enter your details to create an official school account.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
       )
@@ -605,7 +841,9 @@ fun RegisterContent(
           }
           Spacer(modifier = Modifier.height(8.dp))
           Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+              .fillMaxWidth()
+              .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
             AppLanguage.entries.forEach { lang ->
@@ -615,7 +853,6 @@ fun RegisterContent(
                 color = if (isSelected) SchoolMaroonPrimary else MaterialTheme.colorScheme.surface,
                 border = if (isSelected) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFCBD5E1)),
                 modifier = Modifier
-                  .weight(1f)
                   .clip(RoundedCornerShape(10.dp))
                   .clickable {
                     selectedLanguage = lang
@@ -625,7 +862,7 @@ fun RegisterContent(
                   .testTag("auth_lang_${lang.code}")
               ) {
                 Row(
-                  modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                  modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
                   horizontalArrangement = Arrangement.Center,
                   verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -639,7 +876,7 @@ fun RegisterContent(
                     Spacer(modifier = Modifier.width(4.dp))
                   }
                   Text(
-                    text = lang.nativeName,
+                    text = "${lang.nativeName} (${lang.label})",
                     style = MaterialTheme.typography.labelSmall.copy(
                       fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     ),
@@ -655,67 +892,109 @@ fun RegisterContent(
 
       Spacer(modifier = Modifier.height(14.dp))
 
-      // Requested Role Dropdown
-      ExposedDropdownMenuBox(
-        expanded = roleDropdownExpanded,
-        onExpandedChange = { roleDropdownExpanded = !roleDropdownExpanded }
+      // Role Selection Mode: Standard Dropdown vs Custom Typed Role
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
-        OutlinedTextField(
-          value = selectedRole.displayName,
-          onValueChange = {},
-          readOnly = true,
-          label = { Text("Account Role") },
-          trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleDropdownExpanded) },
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = if (!isCustomRoleMode) SchoolMaroonPrimary else Color(0xFFF1F5F9),
+          border = BorderStroke(1.dp, if (!isCustomRoleMode) SchoolMaroonPrimary else Color(0xFFCBD5E1)),
           modifier = Modifier
-            .menuAnchor()
-            .fillMaxWidth()
-            .testTag("reg_role_dropdown")
-        )
-        ExposedDropdownMenu(
-          expanded = roleDropdownExpanded,
-          onDismissRequest = { roleDropdownExpanded = false }
+            .weight(1f)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { isCustomRoleMode = false }
+            .testTag("role_mode_select")
         ) {
-          availableRoles.forEach { role ->
-            DropdownMenuItem(
-              text = { Text(role.displayName) },
-              onClick = {
-                selectedRole = role
-                roleDropdownExpanded = false
-              }
-            )
-          }
+          Text(
+            text = "Select Standard Role",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = if (!isCustomRoleMode) Color.White else Color(0xFF334155),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(vertical = 8.dp)
+          )
+        }
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = if (isCustomRoleMode) SchoolMaroonPrimary else Color(0xFFF1F5F9),
+          border = BorderStroke(1.dp, if (isCustomRoleMode) SchoolMaroonPrimary else Color(0xFFCBD5E1)),
+          modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { isCustomRoleMode = true }
+            .testTag("role_mode_custom")
+        ) {
+          Text(
+            text = "Type Custom Role ✍️",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = if (isCustomRoleMode) Color.White else Color(0xFF334155),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(vertical = 8.dp)
+          )
         }
       }
 
-      if (hasPrincipalAccount) {
-        Spacer(modifier = Modifier.height(8.dp))
-        Surface(
-          shape = RoundedCornerShape(10.dp),
-          color = Color(0xFFF1F5F9),
-          border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFCBD5E1)),
-          modifier = Modifier.fillMaxWidth().testTag("principal_account_locked_banner")
+      Spacer(modifier = Modifier.height(10.dp))
+
+      if (isCustomRoleMode) {
+        val isDuplicatePrincipal = customRoleInput.contains("Principal", ignoreCase = true) && hasPrincipalAccount
+        val isDuplicateCorrespondent = customRoleInput.contains("Correspondent", ignoreCase = true) && hasCorrespondentAccount
+
+        OutlinedTextField(
+          value = customRoleInput,
+          onValueChange = { customRoleInput = it },
+          label = { Text("Custom Role Title / Designation *") },
+          placeholder = { Text("e.g. Librarian, PET Master, Lab Assistant, Accountant") },
+          supportingText = {
+            if (isDuplicatePrincipal) {
+              Text("Principal already registered. Only 1 Principal allowed.", color = StatusAbsentRed)
+            } else if (isDuplicateCorrespondent) {
+              Text("Correspondent already registered. Only 1 Correspondent allowed.", color = StatusAbsentRed)
+            } else {
+              Text("Type your exact institutional designation", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+          },
+          isError = isDuplicatePrincipal || isDuplicateCorrespondent,
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("custom_role_input")
+        )
+      } else {
+        // Requested Role Dropdown
+        ExposedDropdownMenuBox(
+          expanded = roleDropdownExpanded,
+          onExpandedChange = { roleDropdownExpanded = !roleDropdownExpanded }
         ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+          OutlinedTextField(
+            value = selectedRole.displayName,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Account Role") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleDropdownExpanded) },
+            modifier = Modifier
+              .menuAnchor()
+              .fillMaxWidth()
+              .testTag("reg_role_dropdown")
+          )
+          ExposedDropdownMenu(
+            expanded = roleDropdownExpanded,
+            onDismissRequest = { roleDropdownExpanded = false }
           ) {
-            Icon(
-              imageVector = Icons.Default.Security,
-              contentDescription = null,
-              tint = SchoolMaroonPrimary,
-              modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-              text = "Principal account registered (Dr. Senthil Kumar). Duplicate Principal creation is restricted.",
-              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-              color = Color(0xFF334155)
-            )
+            availableRoles.forEach { role ->
+              DropdownMenuItem(
+                text = { Text(role.displayName) },
+                onClick = {
+                  selectedRole = role
+                  roleDropdownExpanded = false
+                }
+              )
+            }
           }
         }
       }
 
       Spacer(modifier = Modifier.height(12.dp))
+
 
       val regFieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = Color(0xFF0F172A),
@@ -737,8 +1016,38 @@ fun RegisterContent(
       OutlinedTextField(
         value = name,
         onValueChange = { name = it },
-        label = { Text(if (selectedRole == UserRole.PARENT) "Parent / Guardian Full Name" else "Full Name") },
-        placeholder = { Text("e.g. Murugan P.") },
+        label = {
+          Text(
+            when (selectedRole) {
+              UserRole.PARENT -> "Your Full Name (Parent / Guardian) *"
+              UserRole.TEACHER -> "Teacher Full Name *"
+              UserRole.DRIVER -> "Driver Full Name *"
+              UserRole.PRINCIPAL -> "Principal Full Name *"
+              UserRole.CORRESPONDENT -> "Correspondent Full Name *"
+              UserRole.MANAGEMENT -> "Staff Full Name *"
+            }
+          )
+        },
+        placeholder = {
+          Text(
+            when (selectedRole) {
+              UserRole.PARENT -> "Enter your full name (e.g. Murugan P.)"
+              UserRole.TEACHER -> "Enter teacher name (e.g. Mrs. Revathi Ramanathan)"
+              UserRole.DRIVER -> "Enter driver name (e.g. Shanmugam K.)"
+              UserRole.PRINCIPAL -> "Enter principal name (e.g. Dr. A. Senthil Kumar)"
+              UserRole.CORRESPONDENT -> "Enter correspondent name (e.g. Thiru. S. Jayanthi Chettiar)"
+              UserRole.MANAGEMENT -> "Enter staff name (e.g. Thiru. S. Ramanathan)"
+            }
+          )
+        },
+        supportingText = {
+          Text(
+            if (name.isBlank()) "Required: Please enter your full name" else "Your registered name will appear on school records",
+            fontSize = 11.sp,
+            color = if (name.isBlank()) Color(0xFFDC2626) else MaterialTheme.colorScheme.onSurfaceVariant
+          )
+        },
+        isError = name.isBlank() && phone.isNotBlank(),
         leadingIcon = { Icon(Icons.Default.Person, null, tint = SchoolMaroonPrimary) },
         singleLine = true,
         textStyle = regFieldTextStyle,
@@ -749,11 +1058,29 @@ fun RegisterContent(
       Spacer(modifier = Modifier.height(10.dp))
 
       OutlinedTextField(
+        value = dob,
+        onValueChange = { dob = it },
+        label = { Text("Birthday Date / பிறந்த தேதி (YYYY-MM-DD) *") },
+        placeholder = { Text("e.g. 1990-05-18") },
+        supportingText = {
+          Text("🎂 You will receive a personalized birthday push notification on your birthday!", fontSize = 11.sp, color = Color(0xFFD97706))
+        },
+        leadingIcon = { Icon(Icons.Default.CalendarMonth, null, tint = SchoolMaroonPrimary) },
+        singleLine = true,
+        textStyle = regFieldTextStyle,
+        colors = regFieldColors,
+        modifier = Modifier.fillMaxWidth().testTag("reg_dob_input")
+      )
+
+      Spacer(modifier = Modifier.height(10.dp))
+
+      OutlinedTextField(
         value = phone,
         onValueChange = { phone = it },
-        label = { Text("Mobile Number (for SMS & Alerts)") },
+        label = { Text("Mobile Number (for SMS & Alerts) *") },
         placeholder = { Text("e.g. 9842154321") },
         leadingIcon = { Icon(Icons.Default.Phone, null, tint = SchoolMaroonPrimary) },
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
         singleLine = true,
         textStyle = regFieldTextStyle,
         colors = regFieldColors,
@@ -766,7 +1093,7 @@ fun RegisterContent(
         value = email,
         onValueChange = { email = it },
         label = { Text("Email Address (Optional)") },
-        placeholder = { Text("e.g. parent@gmail.com (Optional)") },
+        placeholder = { Text("e.g. user@jayanthimatric.edu.in (Optional)") },
         supportingText = { Text("Optional - Mobile number is used for SMS & school alerts", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         leadingIcon = { Icon(Icons.Default.Email, null, tint = SchoolMaroonPrimary) },
         singleLine = true,
@@ -774,6 +1101,134 @@ fun RegisterContent(
         colors = regFieldColors,
         modifier = Modifier.fillMaxWidth().testTag("reg_email_input")
       )
+
+      val isOfficeOrHeadRole = selectedRole == UserRole.PRINCIPAL ||
+          selectedRole == UserRole.CORRESPONDENT ||
+          selectedRole == UserRole.MANAGEMENT ||
+          (isCustomRoleMode && (
+            customRoleInput.contains("Principal", ignoreCase = true) ||
+            customRoleInput.contains("Correspondent", ignoreCase = true) ||
+            customRoleInput.contains("Office", ignoreCase = true) ||
+            customRoleInput.contains("Staff", ignoreCase = true) ||
+            customRoleInput.contains("Management", ignoreCase = true) ||
+            customRoleInput.contains("Admin", ignoreCase = true)
+          ))
+
+      // Class Field Visibility Rule: If office staff, principal, or correspondent, DO NOT ASK CLASS!
+      if (isOfficeOrHeadRole) {
+        Spacer(modifier = Modifier.height(10.dp))
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = Color(0xFFF1F5F9),
+          border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Icon(Icons.Default.Security, contentDescription = null, tint = SchoolMaroonPrimary, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Column {
+              Text(
+                text = "Institutional Leadership & Office Staff",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = SchoolMaroonPrimary
+              )
+              Text(
+                text = "No class assignment required for this role.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF475569)
+              )
+            }
+          }
+        }
+      } else if (selectedRole != UserRole.TEACHER && selectedRole != UserRole.DRIVER && selectedRole != UserRole.PARENT) {
+        // Only ask class for roles that are not office staff, principal, correspondent, teacher, driver, or parent
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+          value = assignedClass,
+          onValueChange = { assignedClass = it },
+          label = { Text("Class / Grade Assigned *") },
+          placeholder = { Text("e.g. 10-A") },
+          singleLine = true,
+          textStyle = regFieldTextStyle,
+          colors = regFieldColors,
+          modifier = Modifier.fillMaxWidth().testTag("reg_assigned_class_input")
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(text = "Quick Select Grade (All Classes):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SchoolMaroonPrimary)
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          listOf("Pre-KG", "LKG", "UKG", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12").forEach { gr ->
+            val isCur = assignedClass.startsWith(gr)
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = if (isCur) SchoolMaroonPrimary else Color(0xFFF1F5F9),
+              border = BorderStroke(1.dp, if (isCur) GoldAccent else Color(0xFFCBD5E1)),
+              modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable {
+                  assignedClass = if (gr.contains("KG")) "$gr-A" else "$gr-A"
+                }
+                .testTag("reg_quick_grade_${gr.lowercase()}")
+            ) {
+              Text(
+                text = gr,
+                fontSize = 11.sp,
+                fontWeight = if (isCur) FontWeight.Bold else FontWeight.Medium,
+                color = if (isCur) Color.White else Color(0xFF1E293B),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+              )
+            }
+          }
+        }
+      }
+
+      // Dual Persona Option: Faculty, Drivers, and Office Staff who also have children in school
+      if (selectedRole != UserRole.PARENT) {
+        Spacer(modifier = Modifier.height(12.dp))
+        Card(
+          shape = RoundedCornerShape(12.dp),
+          colors = CardDefaults.cardColors(containerColor = if (isAlsoParent) GoldContainer.copy(alpha = 0.5f) else Color(0xFFF8FAFC)),
+          border = BorderStroke(1.dp, if (isAlsoParent) GoldAccent else Color(0xFFE2E8F0)),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "I also have children studying at JMHSS (Parent)",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (isAlsoParent) SchoolMaroonDark else MaterialTheme.colorScheme.onSurface
+              )
+              Text(
+                text = "Enrolls your children and links student records to your staff account for homework, attendance & van alerts.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            Switch(
+              checked = isAlsoParent,
+              onCheckedChange = { isAlsoParent = it },
+              colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = SchoolMaroonPrimary
+              ),
+              modifier = Modifier.testTag("dual_role_parent_switch")
+            )
+          }
+        }
+      }
 
       // --- DRIVER SPECIFIC FIELDS ---
       if (selectedRole == UserRole.DRIVER) {
@@ -858,7 +1313,7 @@ fun RegisterContent(
                 color = MaterialTheme.colorScheme.onSurface
               )
               Spacer(modifier = Modifier.height(6.dp))
-              val standardClasses = listOf("6-A", "6-B", "7-A", "7-B", "8-A", "8-B", "9-A", "9-B", "10-A", "10-B", "11-A", "11-B", "12-A", "12-B")
+              val standardClasses = listOf("Pre-KG-A", "LKG-A", "LKG-B", "UKG-A", "UKG-B", "1-A", "1-B", "6-A", "6-B", "7-A", "7-B", "8-A", "8-B", "9-A", "9-B", "10-A", "10-B", "11-A", "11-B", "12-A", "12-B")
               Row(
                 modifier = Modifier
                   .fillMaxWidth()
@@ -926,7 +1381,7 @@ fun RegisterContent(
             )
             Spacer(modifier = Modifier.height(6.dp))
 
-            val allTeachingOptions = listOf("6-A", "6-B", "7-A", "7-B", "8-A", "8-B", "9-A", "9-B", "10-A", "10-B", "11-A", "11-B", "12-A", "12-B")
+            val allTeachingOptions = listOf("Pre-KG-A", "LKG-A", "LKG-B", "UKG-A", "UKG-B", "1-A", "1-B", "6-A", "6-B", "7-A", "7-B", "8-A", "8-B", "9-A", "9-B", "10-A", "10-B", "11-A", "11-B", "12-A", "12-B")
             Row(
               modifier = Modifier
                 .fillMaxWidth()
@@ -983,12 +1438,61 @@ fun RegisterContent(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
               )
             }
+
+            // Customize subject per class: "the teachers can teach different subject to different classes so add a option for teachers"
+            if (selectedSubjectClasses.isNotEmpty()) {
+              Spacer(modifier = Modifier.height(12.dp))
+              Text(
+                text = "Subject Taught in Each Class (Different Subject per Class):",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = SchoolMaroonPrimary
+              )
+              Spacer(modifier = Modifier.height(6.dp))
+
+              selectedSubjectClasses.forEach { cls ->
+                val currentSubj = classSubjectsMap[cls] ?: subjectSpecialization.ifBlank { "Mathematics" }
+                Card(
+                  shape = RoundedCornerShape(8.dp),
+                  colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                  border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                  modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Surface(
+                      shape = RoundedCornerShape(6.dp),
+                      color = SchoolMaroonPrimary
+                    ) {
+                      Text(
+                        text = "Class $cls",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                      )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    OutlinedTextField(
+                      value = currentSubj,
+                      onValueChange = { newSubj ->
+                        classSubjectsMap = classSubjectsMap + (cls to newSubj)
+                      },
+                      placeholder = { Text("Subject e.g. Mathematics, Science") },
+                      singleLine = true,
+                      modifier = Modifier.weight(1f).testTag("teacher_class_${cls}_subj")
+                    )
+                  }
+                }
+              }
+            }
           }
         }
       }
 
-      // --- PARENT SPECIFIC: MULTI-CHILD REGISTRATION WITH DOB & VAN CHOICE (UP TO 5 CHILDREN) ---
-      if (selectedRole == UserRole.PARENT) {
+      // --- MULTI-CHILD REGISTRATION WITH DOB & VAN CHOICE (FOR PARENTS & DUAL-ROLE FACULTY) ---
+      if (selectedRole == UserRole.PARENT || isAlsoParent) {
         Spacer(modifier = Modifier.height(16.dp))
         Divider(color = Color(0xFFE2E8F0))
         Spacer(modifier = Modifier.height(12.dp))
@@ -1047,23 +1551,10 @@ fun RegisterContent(
                     .clickable {
                       if (count > registeredChildren.size) {
                         val needed = count - registeredChildren.size
-                        val additional = initialChildTemplates.drop(registeredChildren.size).take(needed)
-                        val extra = if (additional.size < needed) {
-                          (additional.size until needed).map { idx ->
-                            val childIndex = registeredChildren.size + additional.size + idx + 1
-                            ChildRegistrationData(
-                              name = "Child $childIndex",
-                              admissionNo = "JMHSS-2024-${8000 + childIndex}",
-                              dob = "2015-06-15",
-                              grade = "5",
-                              section = "A",
-                              gender = if (childIndex % 2 == 1) "Male" else "Female",
-                              usesSchoolVan = false,
-                              vanStop = ""
-                            )
-                          }
-                        } else emptyList()
-                        registeredChildren = registeredChildren + additional + extra
+                        val extra = (0 until needed).map { idx ->
+                          createBlankChild(registeredChildren.size + idx)
+                        }
+                        registeredChildren = registeredChildren + extra
                       } else if (count < registeredChildren.size) {
                         registeredChildren = registeredChildren.take(count)
                       }
@@ -1266,7 +1757,9 @@ fun RegisterContent(
                 onValueChange = { newName ->
                   registeredChildren = registeredChildren.mapIndexed { i, c -> if (i == index) c.copy(name = newName) else c }
                 },
-                label = { Text("Child $childNum Full Name (Visible in Tab)") },
+                label = { Text("Child $childNum Full Name *") },
+                placeholder = { Text("Enter student name (e.g. Kavin M.)") },
+                supportingText = { Text("Used for marks, student roster & birthday alerts", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                 singleLine = true,
                 textStyle = childFieldTextStyle,
                 colors = childFieldColors,
@@ -1278,14 +1771,19 @@ fun RegisterContent(
                 OutlinedTextField(
                   value = child.admissionNo,
                   onValueChange = { newAdm ->
-                    registeredChildren = registeredChildren.mapIndexed { i, c -> if (i == index) c.copy(admissionNo = newAdm) else c }
+                    val digitsOnly = newAdm.filter { it.isDigit() }
+                    registeredChildren = registeredChildren.mapIndexed { i, c -> if (i == index) c.copy(admissionNo = digitsOnly) else c }
                   },
-                  label = { Text("Admission No") },
+                  label = { Text("Admission No (Numbers only) *") },
+                  placeholder = { Text("e.g. 8421") },
+                  supportingText = { Text("Digits only", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                  keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                   singleLine = true,
                   textStyle = childFieldTextStyle,
                   colors = childFieldColors,
                   modifier = Modifier.weight(1f).testTag("child${childNum}_admission_input")
                 )
+
                 OutlinedTextField(
                   value = "${child.grade}-${child.section}",
                   onValueChange = { newClassSec ->
@@ -1300,6 +1798,40 @@ fun RegisterContent(
                   colors = childFieldColors,
                   modifier = Modifier.weight(0.7f).testTag("child${childNum}_class_input")
                 )
+              }
+              Spacer(modifier = Modifier.height(6.dp))
+
+              // Quick Grade Selector Chips (Includes Pre-KG, LKG, UKG)
+              Text(text = "Quick Select Grade (All Classes):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SchoolMaroonPrimary)
+              Spacer(modifier = Modifier.height(4.dp))
+              Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                listOf("Pre-KG", "LKG", "UKG", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12").forEach { gr ->
+                  val isCurGrade = child.grade.equals(gr, ignoreCase = true)
+                  Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isCurGrade) SchoolMaroonPrimary else Color(0xFFF1F5F9),
+                    border = BorderStroke(1.dp, if (isCurGrade) GoldAccent else Color(0xFFCBD5E1)),
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(8.dp))
+                      .clickable {
+                        registeredChildren = registeredChildren.mapIndexed { i, c ->
+                          if (i == index) c.copy(grade = gr, section = c.section.ifBlank { "A" }) else c
+                        }
+                      }
+                      .testTag("child${childNum}_grade_${gr.lowercase()}")
+                  ) {
+                    Text(
+                      text = gr,
+                      fontSize = 11.sp,
+                      fontWeight = if (isCurGrade) FontWeight.Bold else FontWeight.Medium,
+                      color = if (isCurGrade) Color.White else Color(0xFF1E293B),
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                  }
+                }
               }
               Spacer(modifier = Modifier.height(8.dp))
 
@@ -1368,48 +1900,158 @@ fun RegisterContent(
               )
               Spacer(modifier = Modifier.height(8.dp))
 
-              // School Van Switch
+              Text(
+                text = "Mode of Daily School Commute *",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = SchoolMaroonPrimary
+              )
+              Spacer(modifier = Modifier.height(6.dp))
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
               ) {
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    text = "Travels by School Van",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
-                  )
-                  Text(
-                    text = if (child.usesSchoolVan) "Live GPS & 500m geofence alerts enabled" else "Private commute / Walk / Cycle (No van info)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                  )
-                }
-                Switch(
-                  checked = child.usesSchoolVan,
-                  onCheckedChange = { isChecked ->
-                    registeredChildren = registeredChildren.mapIndexed { i, c ->
-                      if (i == index) c.copy(usesSchoolVan = isChecked, vanStop = if (isChecked && c.vanStop.isBlank()) "Ammapet Main Road" else c.vanStop) else c
+                Surface(
+                  shape = RoundedCornerShape(10.dp),
+                  color = if (child.usesSchoolVan) SchoolMaroonPrimary else Color(0xFFF1F5F9),
+                  border = BorderStroke(1.dp, if (child.usesSchoolVan) SchoolMaroonPrimary else Color(0xFFCBD5E1)),
+                  modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                      registeredChildren = registeredChildren.mapIndexed { i, c ->
+                        if (i == index) c.copy(usesSchoolVan = true, vanName = if (c.vanName.isBlank()) "Van 01" else c.vanName, vanStop = "") else c
+                      }
                     }
-                  },
-                  colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = SchoolMaroonPrimary),
-                  modifier = Modifier.testTag("child${childNum}_van_switch")
-                )
+                    .testTag("child${childNum}_transport_van")
+                ) {
+                  Row(
+                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Icon(
+                      imageVector = Icons.Default.DirectionsBus,
+                      contentDescription = null,
+                      tint = if (child.usesSchoolVan) Color.White else SchoolMaroonPrimary,
+                      modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                      text = "🚌 School Van",
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                      color = if (child.usesSchoolVan) Color.White else Color(0xFF1E293B)
+                    )
+                  }
+                }
+
+                Surface(
+                  shape = RoundedCornerShape(10.dp),
+                  color = if (!child.usesSchoolVan) SchoolMaroonPrimary else Color(0xFFF1F5F9),
+                  border = BorderStroke(1.dp, if (!child.usesSchoolVan) SchoolMaroonPrimary else Color(0xFFCBD5E1)),
+                  modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                      registeredChildren = registeredChildren.mapIndexed { i, c ->
+                        if (i == index) c.copy(usesSchoolVan = false) else c
+                      }
+                    }
+                    .testTag("child${childNum}_transport_private")
+                ) {
+                  Row(
+                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Text(
+                      text = "🚗 Private Transport",
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                      color = if (!child.usesSchoolVan) Color.White else Color(0xFF1E293B)
+                    )
+                  }
+                }
               }
 
               if (child.usesSchoolVan) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
-                  value = child.vanStop,
-                  onValueChange = { newStop ->
-                    registeredChildren = registeredChildren.mapIndexed { i, c -> if (i == index) c.copy(vanStop = newStop) else c }
+                  value = child.vanName,
+                  onValueChange = { newVan ->
+                    registeredChildren = registeredChildren.mapIndexed { i, c -> if (i == index) c.copy(vanName = newVan) else c }
                   },
-                  label = { Text("Designated Bus Stop") },
-                  placeholder = { Text("e.g. Ammapet Main Road") },
+                  label = { Text("School Van Name or Number (Letters or Numbers) *") },
+                  placeholder = { Text("e.g. Van 3, Route 4A, Van 01, or 12B") },
+                  supportingText = { Text("Enter van name or number (supports numbers and letters). Route alerts are dispatched for this van.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                  leadingIcon = { Icon(Icons.Default.DirectionsBus, null, tint = SchoolMaroonPrimary) },
                   singleLine = true,
                   textStyle = childFieldTextStyle,
                   colors = childFieldColors,
-                  modifier = Modifier.fillMaxWidth().testTag("child${childNum}_stop_input")
+                  modifier = Modifier.fillMaxWidth().testTag("child${childNum}_van_name_input")
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(text = "Quick Select Van (Active Routes & Drivers Fleet):", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SchoolMaroonPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                val availableVanOptions = if (activeBusNames.isNotEmpty()) activeBusNames else listOf("Van 01 - Palladam Route", "Van 02 - Arulpuram Route", "Van 03 - Veerapandi Route", "Van 04 - Tiruppur Town Route", "Van 05 - Kangeyam Road")
+                Row(
+                  modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  availableVanOptions.forEach { vOption ->
+                    val isCur = child.vanName == vOption
+                    Surface(
+                      shape = RoundedCornerShape(8.dp),
+                      color = if (isCur) GoldContainer else Color(0xFFF1F5F9),
+                      border = BorderStroke(1.dp, if (isCur) GoldAccent else Color(0xFFCBD5E1)),
+                      modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                          registeredChildren = registeredChildren.mapIndexed { i, c -> if (i == index) c.copy(vanName = vOption) else c }
+                        }
+                    ) {
+                      Text(
+                        text = vOption,
+                        fontSize = 11.sp,
+                        fontWeight = if (isCur) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isCur) SchoolMaroonDark else Color(0xFF334155),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                      )
+                    }
+                  }
+                }
+              } else {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                  shape = RoundedCornerShape(8.dp),
+                  color = Color(0xFFF1F5F9),
+                  modifier = Modifier.fillMaxWidth()
+                ) {
+                  Text(
+                    text = "✓ Self drop and pickup. Child will not be assigned to school van routes.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF475569),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                  )
+                }
+              }
+
+              // "Add a option to parent for new registration to see the contact of their children's teachers"
+              Spacer(modifier = Modifier.height(12.dp))
+              OutlinedButton(
+                onClick = { viewingTeachersForChild = child },
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, SchoolMaroonPrimary),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .testTag("child${childNum}_view_teachers_btn")
+              ) {
+                Icon(Icons.Default.School, contentDescription = null, tint = SchoolMaroonPrimary, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = "👨‍🏫 View Class ${child.grade}-${child.section} Teachers Contact",
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = SchoolMaroonPrimary
                 )
               }
             }
@@ -1421,17 +2063,7 @@ fun RegisterContent(
           OutlinedButton(
             onClick = {
               val nextIdx = registeredChildren.size
-              val template = initialChildTemplates.getOrNull(nextIdx) ?: ChildRegistrationData(
-                name = "Child ${nextIdx + 1}",
-                admissionNo = "JMHSS-2024-${8000 + nextIdx + 1}",
-                dob = "2015-08-20",
-                grade = "5",
-                section = "A",
-                gender = if (nextIdx % 2 == 0) "Male" else "Female",
-                usesSchoolVan = false,
-                vanStop = ""
-              )
-              registeredChildren = registeredChildren + template
+              registeredChildren = registeredChildren + createBlankChild(nextIdx)
               activeChildTabIndex = nextIdx
             },
             shape = RoundedCornerShape(12.dp),
@@ -1454,26 +2086,59 @@ fun RegisterContent(
 
       Spacer(modifier = Modifier.height(20.dp))
 
+      val isCustomRoleDuplicate = isCustomRoleMode && (
+        (customRoleInput.contains("Principal", ignoreCase = true) && hasPrincipalAccount) ||
+        (customRoleInput.contains("Correspondent", ignoreCase = true) && hasCorrespondentAccount)
+      )
+      val isSelectedRoleDuplicate = !isCustomRoleMode && (
+        (selectedRole == UserRole.PRINCIPAL && hasPrincipalAccount) ||
+        (selectedRole == UserRole.CORRESPONDENT && hasCorrespondentAccount)
+      )
+
       Button(
         onClick = {
-          val childrenList = if (selectedRole == UserRole.PARENT) registeredChildren else emptyList()
+          if (isCustomRoleDuplicate || isSelectedRoleDuplicate) return@Button
+          val hasChildrenToRegister = selectedRole == UserRole.PARENT || isAlsoParent
+          val childrenList = if (hasChildrenToRegister) {
+            registeredChildren.mapIndexed { idx, c ->
+              val childName = c.name.trim().ifEmpty { "Child ${idx + 1}" }
+              val digitsAdm = c.admissionNo.filter { it.isDigit() }
+              val childAdm = digitsAdm.ifEmpty { "${8000 + (100..999).random()}" }
+              val childDob = c.dob.trim().ifEmpty { "2015-05-15" }
+              val childVan = if (c.usesSchoolVan) (if (c.vanName.isNotBlank()) c.vanName else "Van 01") else ""
+              val childStop = ""
+              c.copy(name = childName, admissionNo = childAdm, dob = childDob, vanName = childVan, vanStop = childStop)
+            }
+          } else emptyList()
+
+          val finalRole = if (isCustomRoleMode) {
+            if (customRoleInput.contains("Teacher", ignoreCase = true)) UserRole.TEACHER
+            else if (customRoleInput.contains("Driver", ignoreCase = true)) UserRole.DRIVER
+            else UserRole.MANAGEMENT
+          } else selectedRole
 
           onRegister(
             name,
             phone,
             email,
-            if (selectedRole == UserRole.PARENT) (registeredChildren.firstOrNull()?.admissionNo ?: "") else "",
-            selectedRole,
-            if (selectedRole == UserRole.TEACHER && isClassTeacher) classTeacherFor else assignedClass,
+            if (hasChildrenToRegister) (childrenList.firstOrNull()?.admissionNo ?: "") else "",
+            finalRole,
+            if (isOfficeOrHeadRole) "" else if (selectedRole == UserRole.TEACHER && isClassTeacher) classTeacherFor else assignedClass,
             selectedLanguage,
             childrenList,
             driverVanDetails,
             if (isClassTeacher) classTeacherFor else "",
             subjectSpecialization,
-            selectedSubjectClasses
+            selectedSubjectClasses,
+            if (isCustomRoleMode) customRoleInput.trim() else "",
+            dob,
+            usesSchoolVan,
+            vanName,
+            isAlsoParent,
+            classSubjectsMap
           )
         },
-        enabled = name.isNotBlank() && phone.isNotBlank(),
+        enabled = name.isNotBlank() && phone.isNotBlank() && (!isCustomRoleMode || customRoleInput.isNotBlank()) && !isCustomRoleDuplicate && !isSelectedRoleDuplicate,
         colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
@@ -1481,7 +2146,169 @@ fun RegisterContent(
           .height(52.dp)
           .testTag("reg_submit_btn")
       ) {
-        Text("Submit Registration to Principal", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        val buttonLabel = when {
+          isCustomRoleMode -> "Register ${customRoleInput.ifBlank { "Custom Staff" }}"
+          selectedRole == UserRole.PRINCIPAL -> "Activate Principal Master Account"
+          selectedRole == UserRole.CORRESPONDENT -> "Activate Correspondent Trustee Account"
+          selectedRole == UserRole.TEACHER -> "Submit Teacher Registration"
+          selectedRole == UserRole.DRIVER -> "Submit Driver Registration"
+          selectedRole == UserRole.PARENT -> "Complete Parent Registration"
+          else -> "Submit Registration"
+        }
+        Text(buttonLabel, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+      }
+
+    }
+  }
+
+  viewingTeachersForChild?.let { child ->
+    ChildTeachersContactDialog(
+      child = child,
+      staffContacts = staffContacts,
+      onDismiss = { viewingTeachersForChild = null }
+    )
+  }
+}
+
+@Composable
+fun ChildTeachersContactDialog(
+  child: ChildRegistrationData,
+  staffContacts: List<com.example.data.model.StaffContact>,
+  onDismiss: () -> Unit
+) {
+  val context = LocalContext.current
+  val childClassFormatted = "${child.grade}-${child.section}"
+
+  // Filter teachers for this child's class or display institutional faculty directory
+  val matchingFaculty = staffContacts.filter {
+    it.assignedClass.equals(childClassFormatted, ignoreCase = true) ||
+    it.assignedClass.startsWith(child.grade, ignoreCase = true) ||
+    it.subjects.contains(child.grade, ignoreCase = true)
+  }.ifEmpty { staffContacts.take(5) }
+
+  Dialog(onDismissRequest = onDismiss) {
+    Card(
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("child_teachers_contact_dialog")
+    ) {
+      Column(
+        modifier = Modifier
+          .padding(20.dp)
+          .verticalScroll(rememberScrollState())
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Box(
+            modifier = Modifier
+              .size(40.dp)
+              .clip(CircleShape)
+              .background(SchoolMaroonPrimary.copy(alpha = 0.1f)),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(Icons.Default.School, contentDescription = null, tint = SchoolMaroonPrimary, modifier = Modifier.size(22.dp))
+          }
+          Spacer(modifier = Modifier.width(10.dp))
+          Column {
+            Text(
+              text = "Teachers Directory",
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+              color = SchoolMaroonPrimary
+            )
+            Text(
+              text = "${child.name.ifBlank { "Child" }} • Class $childClassFormatted",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Text(
+          text = "Faculty & Subject Teachers for Class $childClassFormatted:",
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+          color = SchoolMaroonPrimary
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        matchingFaculty.forEach { staff ->
+          Card(
+            shape = RoundedCornerShape(10.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+          ) {
+            Column(modifier = Modifier.padding(10.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(text = staff.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
+                  Text(text = staff.designation, style = MaterialTheme.typography.labelSmall, color = Color(0xFF475569))
+                  Text(text = "Subject: ${staff.subjects}", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = GoldAccent)
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                  if (staff.phone.isNotBlank()) {
+                    OutlinedButton(
+                      onClick = {
+                        try {
+                          val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${staff.phone}"))
+                          context.startActivity(dial)
+                        } catch (_: Exception) {}
+                      },
+                      shape = RoundedCornerShape(8.dp),
+                      contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                      modifier = Modifier.height(34.dp)
+                    ) {
+                      Icon(Icons.Default.Phone, null, modifier = Modifier.size(14.dp), tint = SchoolMaroonPrimary)
+                      Spacer(modifier = Modifier.width(3.dp))
+                      Text("Call", fontSize = 11.sp, color = SchoolMaroonPrimary)
+                    }
+                  }
+
+                  if (staff.email.isNotBlank()) {
+                    OutlinedButton(
+                      onClick = {
+                        try {
+                          val mail = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${staff.email}"))
+                          context.startActivity(mail)
+                        } catch (_: Exception) {}
+                      },
+                      shape = RoundedCornerShape(8.dp),
+                      contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                      modifier = Modifier.height(34.dp)
+                    ) {
+                      Icon(Icons.Default.Email, null, modifier = Modifier.size(14.dp), tint = SchoolMaroonPrimary)
+                      Spacer(modifier = Modifier.width(3.dp))
+                      Text("Mail", fontSize = 11.sp, color = SchoolMaroonPrimary)
+                    }
+                  }
+                }
+              }
+
+              Spacer(modifier = Modifier.height(4.dp))
+              Text(text = "Available: ${staff.availableTime} • Phone: ${staff.phone}", fontSize = 10.sp, color = Color(0xFF64748B))
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+          Button(
+            onClick = onDismiss,
+            colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
+            shape = RoundedCornerShape(8.dp)
+          ) {
+            Text("Close")
+          }
+        }
       }
     }
   }
@@ -1490,7 +2317,7 @@ fun RegisterContent(
 @Composable
 fun PendingApprovalScreen(
   user: UserProfile,
-  onSwitchToDemo: (UserRole) -> Unit,
+  onSwitchToDemo: (UserRole) -> Unit = {},
   onRefreshStatus: () -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -1539,7 +2366,7 @@ fun PendingApprovalScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-          text = "Hello ${user.name},\nYour registration request for ${user.userRole.displayName} role has been forwarded to Principal Dr. A. Senthil Kumar.",
+          text = "Hello ${user.name},\nYour registration request for ${user.userRole.displayName} role has been forwarded to Principal Dr. A. Senthil Kumar for verification.",
           textAlign = TextAlign.Center,
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1572,14 +2399,14 @@ fun PendingApprovalScreen(
           Text("Check Approval Status")
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        TextButton(
-          onClick = { onSwitchToDemo(user.userRole) },
-          modifier = Modifier.testTag("unlock_demo_btn")
-        ) {
-          Text("Switch to Active Demo Session (Instant Review)")
-        }
+        Text(
+          text = "Jayanthi Matric Hr. Sec. School Office: +91 94440 55667\nTirupur - 5, Tamil Nadu",
+          style = MaterialTheme.typography.labelSmall,
+          textAlign = TextAlign.Center,
+          color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
       }
     }
   }
