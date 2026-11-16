@@ -71,7 +71,7 @@ class JmhssGeminiService {
           "• ${mark.examName}: $subjectScores (Total: ${mark.totalMarks}, Percentage: ${mark.percentage}%, Grade: ${mark.gradeLetter})"
         }
       } else {
-        "• Term Assessment: Tamil: 92/100, English: 88/100, Mathematics: 96/100, Science: 90/100, Social Science: 94/100 (Overall: 92.0%, Grade: A+)"
+        "• No exam marks recorded yet for this student. Provide study strategy based on current grade (${grade}-${section}) and attendance (${attendanceRate}%)."
       }
 
       val prompt = """
@@ -153,7 +153,7 @@ class JmhssGeminiService {
   ): Result<String> = withContext(Dispatchers.IO) {
     try {
       val prompt = """
-        You are the Executive Secretary to Principal Dr. A. Senthil Kumar at Jayanthi Matric Higher Secondary School, Tirupur-5.
+        You are the Executive Secretary to the School Principal at Jayanthi Matric Higher Secondary School, Tirupur-5.
         Draft an official, prestigious school circular on the following topic:
 
         Circular Topic: $topic
@@ -165,7 +165,7 @@ class JmhssGeminiService {
         - Circular Number and Date
         - Clear, respectful subject line
         - Body paragraphs outlining schedules, guidelines, safety measures, or instructions
-        - Conclude with 'Warm Regards, Dr. A. Senthil Kumar, Principal' and 'Thiru. S. Jayanthi, Correspondent'
+        - Conclude with 'Warm Regards, Principal, JMHSS' and 'Correspondent, JMHSS'
       """.trimIndent()
 
       val response = withTimeout(60_000L) {

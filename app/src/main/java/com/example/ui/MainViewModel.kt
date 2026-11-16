@@ -24,10 +24,21 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.example.service.JmhssGeminiService
 import com.example.ui.components.AiUiState
+import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.ThemePreferenceManager
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   val repository = SchoolRepository(application.applicationContext)
+  private val themePreferenceManager = ThemePreferenceManager(application.applicationContext)
+
+  val themeMode: StateFlow<ThemeMode> = themePreferenceManager.themeModeFlow
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.SYSTEM)
+
+  val isDemoMode: Boolean = repository.isDemoMode
+  val autoBackupEnabled: StateFlow<Boolean> = repository.autoBackupEnabled
+  val lastBackupTimestamp: StateFlow<String> = repository.lastBackupTimestamp
+  val backupSnapshotCount: StateFlow<Int> = repository.backupSnapshotCount
 
   val currentUser: StateFlow<UserProfile?> = repository.currentUser
   val allUsers: StateFlow<List<UserProfile>> = repository.allUsers
@@ -97,9 +108,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     repository.setLanguage(lang)
   }
 
-  fun loginWithRole(role: UserRole) {
-    repository.switchRole(role)
+  fun setThemeMode(mode: ThemeMode) {
+    viewModelScope.launch {
+      themePreferenceManager.setThemeMode(mode)
+    }
   }
+
+  fun setAutoBackupEnabled(enabled: Boolean) {
+    repository.setAutoBackupEnabled(enabled)
+  }
+
+  fun performManualBackup(): Boolean {
+    return repository.performAutomaticBackup(manualTrigger = true, reason = "Manual Backup")
+  }
+
+  fun restoreLatestBackup(): Boolean {
+    return repository.restoreLatestBackup()
+  }
+
+  fun resetDemoData() {
+    repository.resetDemoData()
+  }
+
+  fun updateDriverBusName(driverId: String, newBusName: String): Boolean {
+    return repository.updateDriverBusName(driverId, newBusName)
+  }
+
+  fun sendEmergencyNotification(title: String, message: String) {
+    repository.sendEmergencyNotification(title, message)
+  }
+
+
 
   fun login(identifier: String, role: UserRole, enteredBusName: String = ""): Boolean {
     return repository.loginWithIdentifier(identifier, role, enteredBusName)
@@ -156,8 +195,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   }
 
 
-  fun switchRole(role: UserRole) {
-    repository.switchRole(role)
+  fun addVanRoute(
+    busName: String,
+    vehicleNumber: String,
+    driverName: String,
+    driverPhone: String,
+    stops: List<String> = emptyList()
+  ): Boolean {
+    return repository.addVanRoute(busName, vehicleNumber, driverName, driverPhone, stops) != null
   }
 
   fun updateUserRole(
@@ -230,7 +275,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     repository.startTrip(routeId)
     try {
       val route = vanRoutes.value.firstOrNull { it.id == routeId }
-      val vanTitle = route?.routeName ?: "School Van"
+      val vanTitle = route?.displayBusName?.ifBlank { "School Van" } ?: "School Van"
       com.example.service.JmhssFirebaseMessagingService.sendVanAlertNotification(
         getApplication<Application>().applicationContext,
         vanTitle,
@@ -248,7 +293,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     repository.advanceTripStop(routeId)
     try {
       val route = vanRoutes.value.firstOrNull { it.id == routeId }
-      val vanTitle = route?.routeName ?: "School Van"
+      val vanTitle = route?.displayBusName?.ifBlank { "School Van" } ?: "School Van"
       val nextStop = route?.nextStop ?: "next stop"
       com.example.service.JmhssFirebaseMessagingService.sendVanAlertNotification(
         getApplication<Application>().applicationContext,
@@ -261,6 +306,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun toggleStudentBoarding(routeId: String, studentName: String) {
     repository.toggleStudentBoarding(routeId, studentName)
+  }
+
+  fun updateDriverGpsLocation(routeId: String, lat: Double, lng: Double, speedKmh: Int = 28) {
+    repository.updateTripLocation(routeId, lat, lng, speedKmh, stopIndex = -1)
   }
 
   fun publishNotice(
@@ -305,7 +354,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun dispatchVanDelayNotification(routeId: String, delayMessage: String) {
     val route = vanRoutes.value.firstOrNull { it.id == routeId }
-    val vanTitle = route?.routeName ?: "School Van Route"
+    val vanTitle = route?.displayBusName?.ifBlank { "School Van" } ?: "School Van"
     repository.addNotification("🚌 Transport Alert ($vanTitle): $delayMessage")
     try {
       com.example.service.JmhssFirebaseMessagingService.sendVanAlertNotification(
@@ -368,13 +417,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     return repository.checkAndSendBirthdayNotification(forceResend = false)
   }
 
-  fun triggerGeofenceTestPush(routeId: String, studentId: String): Boolean {
-    return repository.triggerGeofenceTestPush(routeId, studentId)
-  }
 
-  fun simulateBusApproachingStop(routeId: String, stopName: String) {
-    repository.simulateBusApproachingStop(routeId, stopName)
-  }
 
   fun setOfflineMode(offline: Boolean) {
     repository.setOfflineMode(offline)

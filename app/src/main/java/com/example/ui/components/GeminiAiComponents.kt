@@ -1,11 +1,11 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,35 +14,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,23 +39,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.model.Student
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.GoldContainer
-import com.example.ui.theme.SchoolMaroonDark
-import com.example.ui.theme.SchoolMaroonPrimary
+import com.example.ui.theme.appColors
 
-/**
- * UI State for Gemini API Operations
- */
 sealed interface AiUiState {
   data object Idle : AiUiState
   data object Loading : AiUiState
@@ -74,9 +53,6 @@ sealed interface AiUiState {
   data class Error(val message: String) : AiUiState
 }
 
-/**
- * Dialog displaying Gemini-powered student academic analysis & revision guidance.
- */
 @Composable
 fun GeminiAcademicInsightsDialog(
   student: Student,
@@ -84,11 +60,13 @@ fun GeminiAcademicInsightsDialog(
   onDismiss: () -> Unit,
   onRetry: () -> Unit
 ) {
+  val colors = MaterialTheme.appColors
   Dialog(onDismissRequest = onDismiss) {
     Card(
-      shape = RoundedCornerShape(24.dp),
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-      elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.cardColors(containerColor = colors.cardBackground),
+      border = BorderStroke(1.dp, colors.border),
+      elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
       modifier = Modifier
         .fillMaxWidth()
         .testTag("gemini_academic_insights_dialog")
@@ -98,92 +76,53 @@ fun GeminiAcademicInsightsDialog(
           .fillMaxWidth()
           .padding(20.dp)
       ) {
-        // Header
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-              modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(
-                  Brush.linearGradient(
-                    listOf(SchoolMaroonPrimary, Color(0xFF9333EA), GoldAccent)
-                  )
-                ),
-              contentAlignment = Alignment.Center
-            ) {
-              Icon(
-                imageVector = Icons.Default.AutoAwesome,
-                contentDescription = "Gemini AI",
-                tint = Color.White,
-                modifier = Modifier.size(20.dp)
-              )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-              Text(
-                text = "Gemini Academic Advisor",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = SchoolMaroonPrimary
-              )
-              Text(
-                text = "Powered by Gemini 3.8 Flash • JMHSS",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-              )
-            }
-          }
-          IconButton(onClick = onDismiss) {
-            Icon(Icons.Default.Close, contentDescription = "Close")
-          }
-        }
+        DialogHeader(
+          title = "Academic Advisor",
+          subtitle = "Term performance & revision analysis",
+          icon = Icons.Outlined.AutoAwesome,
+          onClose = onDismiss,
+          closeIcon = Icons.Outlined.Close
+        )
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Student Mini Badge
-        Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = GoldContainer.copy(alpha = 0.5f),
-          modifier = Modifier.fillMaxWidth()
-        ) {
-          Row(
-            modifier = Modifier.padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text("🎓", fontSize = 20.sp)
+        PremiumSubCard(contentPadding = PaddingValues(12.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+              imageVector = Icons.Outlined.School,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(18.dp)
+            )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-              text = "${student.name} • Class ${student.classSection} (Roll No. ${student.rollNo})",
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-              color = SchoolMaroonDark
+              text = "${student.name} · Class ${student.classSection} (Roll No. ${student.rollNo})",
+              style = MaterialTheme.typography.labelLarge,
+              color = colors.textPrimary
             )
           }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Content Body
         when (uiState) {
           is AiUiState.Loading -> {
             Column(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 40.dp),
+                .padding(vertical = 36.dp),
               horizontalAlignment = Alignment.CenterHorizontally
             ) {
               CircularProgressIndicator(
-                color = SchoolMaroonPrimary,
-                modifier = Modifier.size(42.dp)
+                color = MaterialTheme.colorScheme.primary,
+                strokeWidth = 2.5.dp,
+                modifier = Modifier.size(36.dp)
               )
-              Spacer(modifier = Modifier.height(16.dp))
+              Spacer(modifier = Modifier.height(14.dp))
               Text(
-                text = "Analyzing student marks & attendance with Gemini AI...",
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = "Analyzing student marks & attendance...",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary
               )
             }
           }
@@ -198,15 +137,13 @@ fun GeminiAcademicInsightsDialog(
               Text(
                 text = "Analysis Notice: ${uiState.message}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
+                color = colors.error
               )
               Spacer(modifier = Modifier.height(14.dp))
-              Button(
-                onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary)
-              ) {
-                Text("Retry Analysis")
-              }
+              PremiumPrimaryButton(
+                text = "Retry Analysis",
+                onClick = onRetry
+              )
             }
           }
 
@@ -215,13 +152,13 @@ fun GeminiAcademicInsightsDialog(
             Box(
               modifier = Modifier
                 .weight(1f, fill = false)
-                .height(380.dp)
+                .height(340.dp)
                 .verticalScroll(scrollState)
             ) {
               Text(
                 text = uiState.response,
-                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textPrimary
               )
             }
           }
@@ -230,40 +167,30 @@ fun GeminiAcademicInsightsDialog(
             Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 30.dp),
+                .padding(vertical = 28.dp),
               contentAlignment = Alignment.Center
             ) {
-              Button(
+              PremiumPrimaryButton(
+                text = "Generate Report",
                 onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary)
-              ) {
-                Icon(Icons.Default.AutoAwesome, null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Generate AI Report")
-              }
+                icon = Icons.Outlined.AutoAwesome
+              )
             }
           }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        Button(
+        PremiumPrimaryButton(
+          text = "Done",
           onClick = onDismiss,
-          shape = RoundedCornerShape(12.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
           modifier = Modifier.fillMaxWidth()
-        ) {
-          Text("Done")
-        }
+        )
       }
     }
   }
 }
 
-/**
- * AI Homework & Study Assistant Sheet/Dialog with streaming Gemini response.
- */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GeminiStudyAssistantDialog(
   studentClass: String,
@@ -272,15 +199,17 @@ fun GeminiStudyAssistantDialog(
   onAskQuestion: (subject: String, question: String) -> Unit,
   onDismiss: () -> Unit
 ) {
+  val colors = MaterialTheme.appColors
   var selectedSubject by remember { mutableStateOf("Mathematics") }
   var questionText by remember { mutableStateOf("") }
   val subjects = listOf("Mathematics", "Science", "Tamil", "English", "Social Science")
 
   Dialog(onDismissRequest = onDismiss) {
     Card(
-      shape = RoundedCornerShape(24.dp),
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-      elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.cardColors(containerColor = colors.cardBackground),
+      border = BorderStroke(1.dp, colors.border),
+      elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
       modifier = Modifier
         .fillMaxWidth()
         .testTag("gemini_study_assistant_dialog")
@@ -290,92 +219,51 @@ fun GeminiStudyAssistantDialog(
           .fillMaxWidth()
           .padding(20.dp)
       ) {
-        // Header
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-              modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(0xFF0284C7), Color(0xFF9333EA)))),
-              contentAlignment = Alignment.Center
-            ) {
-              Icon(Icons.Default.Psychology, null, tint = Color.White, modifier = Modifier.size(22.dp))
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-              Text(
-                text = "Gemini Study Assistant",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = SchoolMaroonPrimary
-              )
-              Text(
-                text = "Class $studentClass • Tamil Nadu Curriculum",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-              )
-            }
-          }
-          IconButton(onClick = onDismiss) {
-            Icon(Icons.Default.Close, contentDescription = "Close")
-          }
-        }
+        DialogHeader(
+          title = "Study Assistant",
+          subtitle = "Class $studentClass · Tamil Nadu Curriculum",
+          icon = Icons.Outlined.Psychology,
+          onClose = onDismiss,
+          closeIcon = Icons.Outlined.Close
+        )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Subject selector pills
         Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          subjects.take(3).forEach { sub ->
-            FilterChip(
+          subjects.forEach { sub ->
+            PremiumChip(
+              label = sub,
               selected = selectedSubject == sub,
-              onClick = { selectedSubject = sub },
-              label = { Text(sub, fontSize = 11.sp) },
-              colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = SchoolMaroonPrimary,
-                selectedLabelColor = Color.White
-              )
-            )
-          }
-        }
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          subjects.drop(3).forEach { sub ->
-            FilterChip(
-              selected = selectedSubject == sub,
-              onClick = { selectedSubject = sub },
-              label = { Text(sub, fontSize = 11.sp) },
-              colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = SchoolMaroonPrimary,
-                selectedLabelColor = Color.White
-              )
+              onClick = { selectedSubject = sub }
             )
           }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Question Input
         OutlinedTextField(
           value = questionText,
           onValueChange = { questionText = it },
-          label = { Text("Ask a homework or concept question...") },
-          placeholder = { Text("e.g. Explain Pythagoras theorem or Photosynthesis steps") },
+          label = { Text("Ask a homework or concept question") },
+          placeholder = { Text("e.g. Explain Pythagoras theorem steps") },
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
           modifier = Modifier
             .fillMaxWidth()
             .testTag("gemini_study_question_input"),
           maxLines = 3,
           trailingIcon = {
             if (isLoading) {
-              CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+              CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary
+              )
             } else {
               IconButton(
                 onClick = {
@@ -386,24 +274,24 @@ fun GeminiStudyAssistantDialog(
                 enabled = questionText.isNotBlank()
               ) {
                 Icon(
-                  Icons.AutoMirrored.Filled.Send,
+                  Icons.AutoMirrored.Outlined.Send,
                   contentDescription = "Send",
-                  tint = if (questionText.isNotBlank()) SchoolMaroonPrimary else Color.Gray
+                  tint = if (questionText.isNotBlank()) MaterialTheme.colorScheme.primary else colors.textSecondary
                 )
               }
             }
           }
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Streaming Response Output
         Surface(
           shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+          color = colors.subCardBackground,
+          border = BorderStroke(1.dp, colors.border),
           modifier = Modifier
             .fillMaxWidth()
-            .height(240.dp)
+            .height(230.dp)
         ) {
           val scroll = rememberScrollState()
           Box(
@@ -415,20 +303,20 @@ fun GeminiStudyAssistantDialog(
             if (streamingResponse.isNotBlank()) {
               Text(
                 text = streamingResponse,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textPrimary
               )
             } else if (isLoading) {
               Text(
-                text = "Gemini is preparing a step-by-step explanation...",
+                text = "Preparing a step-by-step explanation...",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.Gray
+                color = colors.textSecondary
               )
             } else {
               Text(
-                text = "Select a subject above, enter your question, and tap Send to receive immediate tutoring powered by Gemini AI.",
+                text = "Select a subject above, enter your question, and tap Send for guided homework support.",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.Gray
+                color = colors.textSecondary
               )
             }
           }
@@ -436,14 +324,11 @@ fun GeminiStudyAssistantDialog(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        Button(
+        PremiumPrimaryButton(
+          text = "Close",
           onClick = onDismiss,
-          shape = RoundedCornerShape(12.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
           modifier = Modifier.fillMaxWidth()
-        ) {
-          Text("Close")
-        }
+        )
       }
     }
   }

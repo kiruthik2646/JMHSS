@@ -155,11 +155,11 @@ object BirthdayNotificationHelper {
       val fullBlessingMessage = """
         Dear $parentName,
 
-        The Management, Principal Dr. Senthil Kumar, and Teachers of JMHSS warmly congratulate and bless ${student.name} (Class ${student.grade}-${student.section}, Roll No. ${student.rollNo}) on their birthday today!
+        The Management, Principal, and Teachers of JMHSS warmly congratulate and bless ${student.name} (Class ${student.grade}-${student.section}, Roll No. ${student.rollNo}) on their birthday today!
 
         May this academic year bring joyful learning, excellent health, and bright success in all endeavors.
 
-        — JMHSS School Office, Salem, Tamil Nadu
+        — JMHSS School Office, Tiruppur - 5, Tamil Nadu
       """.trimIndent()
 
       val notificationBuilder = NotificationCompat.Builder(context, CHANNEL_ID)

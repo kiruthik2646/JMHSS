@@ -119,6 +119,56 @@
         "date": { "type": "string" },
         "createdAt": { "type": "timestamp" }
       }
+    },
+    "SchoolBackup": {
+      "collection": "school_backups",
+      "fields": {
+        "timestamp": { "type": "number" },
+        "formattedTime": { "type": "string" },
+        "reason": { "type": "string" },
+        "studentsCount": { "type": "number" },
+        "attendanceCount": { "type": "number" },
+        "marksCount": { "type": "number" },
+        "leavesCount": { "type": "number" },
+        "vanRoutesCount": { "type": "number" },
+        "noticesCount": { "type": "number" },
+        "region": { "type": "string" }
+      }
+    },
+    "DeviceFcmToken": {
+      "collection": "device_fcm_tokens",
+      "fields": {
+        "token": { "type": "string" },
+        "updatedAt": { "type": "number" },
+        "platform": { "type": "string" }
+      }
+    },
+    "AccountCreationLog": {
+      "collection": "account_creation_logs",
+      "fields": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "number" },
+        "formattedDate": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string" },
+        "admissionNo": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string" }
+      }
+    },
+    "StaffContact": {
+      "collection": "staff_contacts",
+      "fields": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "designation": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "assignedClass": { "type": "string" },
+        "subjects": { "type": "string" }
+      }
     }
   }
 }

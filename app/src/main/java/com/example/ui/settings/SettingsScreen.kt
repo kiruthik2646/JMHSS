@@ -3,51 +3,57 @@ package com.example.ui.settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Brightness6
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DirectionsBus
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,38 +63,52 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AppLanguage
 import com.example.data.model.SchoolLanguageStrings
-import com.example.data.model.UserProfile
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.GoldContainer
-import com.example.ui.theme.SchoolMaroonDark
-import com.example.ui.theme.SchoolMaroonPrimary
-import com.example.ui.theme.StatusAbsentRed
-import com.example.ui.theme.StatusPresentGreen
-import androidx.compose.material.icons.filled.DirectionsBus
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import com.example.data.model.Student
+import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.ui.components.BadgeTone
+import com.example.ui.components.PremiumCard
+import com.example.ui.components.PremiumChip
+import com.example.ui.components.PremiumPrimaryButton
+import com.example.ui.components.PremiumSubCard
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.StatusBadgePill
+import com.example.ui.components.premiumOutlinedTextFieldColors
+import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.appColors
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
   user: UserProfile,
   currentLanguage: AppLanguage,
+  themeMode: ThemeMode = ThemeMode.SYSTEM,
+  onThemeModeChange: (ThemeMode) -> Unit = {},
+  isDemoMode: Boolean = false,
+  autoBackupEnabled: Boolean = true,
+  lastBackupTimestamp: String = "",
+  backupSnapshotCount: Int = 1,
+  onToggleAutoBackup: (Boolean) -> Unit = {},
+  onBackupNowClick: () -> Unit = {},
+  onRestoreBackupClick: () -> Unit = {},
+  onResetDemoClick: () -> Unit = {},
   children: List<Student> = emptyList(),
+  activeBusNames: List<String> = emptyList(),
   onUpdateChildTransport: (studentId: String, usesSchoolVan: Boolean, vanName: String) -> Unit = { _, _, _ -> },
   onLanguageChange: (AppLanguage) -> Unit,
   onDeleteAccount: (String) -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier
 ) {
+  val colors = MaterialTheme.appColors
+  val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
   var showDeleteConfirmDialog by remember { mutableStateOf(false) }
 
   Column(
@@ -96,226 +116,382 @@ fun SettingsScreen(
       .fillMaxSize()
       .background(MaterialTheme.colorScheme.background)
   ) {
-    // Top Bar
-    TopAppBar(
-      title = {
-        Column {
-          Text(
-            text = SchoolLanguageStrings.settings(currentLanguage),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = Color.White
-          )
-          Text(
-            text = "Jayanthi Matric Hr. Sec. School • Profile & Preferences",
-            style = MaterialTheme.typography.labelSmall,
-            color = GoldAccent
-          )
-        }
-      },
-      navigationIcon = {
-        IconButton(
-          onClick = onBack,
-          modifier = Modifier.testTag("settings_back_btn")
+    // Clean Navigation Sub-Header (inside MainActivity Scaffold)
+    Surface(
+      color = colors.cardBackground,
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Column {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Back to Portal",
-            tint = Color.White
+          IconButton(
+            onClick = onBack,
+            modifier = Modifier
+              .size(48.dp)
+              .testTag("settings_back_btn")
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+              contentDescription = "Back to Portal",
+              tint = colors.textPrimary
+            )
+          }
+          Spacer(modifier = Modifier.width(4.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = SchoolLanguageStrings.settings(currentLanguage),
+              style = MaterialTheme.typography.titleMedium,
+              color = colors.textPrimary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+            Text(
+              text = "Profile, Appearance, Transport & Security",
+              style = MaterialTheme.typography.bodySmall,
+              color = colors.textSecondary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+          Spacer(modifier = Modifier.width(8.dp))
+          StatusBadgePill(
+            text = if (isDemoMode) "INTERACTIVE DEMO" else "LIVE PRODUCTION",
+            tone = if (isDemoMode) BadgeTone.WARNING else BadgeTone.SUCCESS
           )
         }
-      },
-      colors = TopAppBarDefaults.topAppBarColors(
-        containerColor = SchoolMaroonPrimary
-      )
-    )
+        HorizontalDivider(thickness = 1.dp, color = colors.border)
+      }
+    }
 
     LazyColumn(
       modifier = Modifier
         .fillMaxSize()
-        .padding(16.dp)
         .testTag("settings_screen_list"),
-      verticalArrangement = Arrangement.spacedBy(16.dp)
+      contentPadding = PaddingValues(
+        start = 16.dp,
+        end = 16.dp,
+        top = 16.dp,
+        bottom = 24.dp + navBarBottom
+      ),
+      verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
       // 1. User Profile Overview Card
       item {
-        Card(
-          shape = RoundedCornerShape(16.dp),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-          modifier = Modifier.fillMaxWidth().testTag("settings_profile_card")
-        ) {
-          Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              modifier = Modifier.fillMaxWidth()
+        PremiumCard(modifier = Modifier.testTag("settings_profile_card")) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Surface(
+              shape = CircleShape,
+              color = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(48.dp)
             ) {
+              Box(contentAlignment = Alignment.Center) {
+                Text(
+                  text = user.name.take(2).uppercase().ifEmpty { "JM" },
+                  style = MaterialTheme.typography.titleMedium,
+                  color = MaterialTheme.colorScheme.onPrimary
+                )
+              }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = user.name.ifEmpty { "School Member" },
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              Text(
+                text = user.effectiveRoleTitle,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.secondaryBlue
+              )
+              if (user.customRoleTitle.isNotBlank()) {
+                Text(
+                  text = "Custom Role: ${user.customRoleTitle}",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = colors.textSecondary
+                )
+              }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            StatusBadgePill(
+              text = user.accountStatus.name,
+              tone = BadgeTone.NAVY
+            )
+          }
+
+          Spacer(modifier = Modifier.height(14.dp))
+          HorizontalDivider(thickness = 1.dp, color = colors.border)
+          Spacer(modifier = Modifier.height(12.dp))
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                  imageVector = Icons.Outlined.Phone,
+                  contentDescription = null,
+                  tint = colors.secondaryBlue,
+                  modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Phone", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+              }
+              Spacer(modifier = Modifier.height(2.dp))
+              Text(
+                text = user.phone.ifEmpty { "Not Provided" },
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = colors.textPrimary
+              )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                  imageVector = Icons.Outlined.Email,
+                  contentDescription = null,
+                  tint = colors.secondaryBlue,
+                  modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Email", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+              }
+              Spacer(modifier = Modifier.height(2.dp))
+              Text(
+                text = user.email.ifEmpty { "None (Phone login)" },
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+
+          if (user.admissionNo.isNotBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(
+                imageVector = Icons.Outlined.Badge,
+                contentDescription = null,
+                tint = colors.secondaryBlue,
+                modifier = Modifier.size(14.dp)
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = "Admission / ID No: ${user.admissionNo}",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = colors.textPrimary
+              )
+            }
+          }
+
+          if (user.assignedClasses.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(
+                imageVector = Icons.Outlined.School,
+                contentDescription = null,
+                tint = colors.secondaryBlue,
+                modifier = Modifier.size(14.dp)
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = "Assigned Classes: ${user.assignedClasses.joinToString()}",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = colors.textPrimary
+              )
+            }
+          }
+        }
+      }
+
+      // 2. Appearance & Dark Mode Card
+      item {
+        PremiumCard(modifier = Modifier.testTag("settings_theme_card")) {
+          SectionHeader(
+            title = "Appearance & Dark Mode",
+            subtitle = "Navy & White palette with adaptive dark theme",
+            icon = Icons.Outlined.Brightness6
+          )
+          Spacer(modifier = Modifier.height(12.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            listOf(
+              ThemeMode.SYSTEM to "System",
+              ThemeMode.LIGHT to "Navy & White",
+              ThemeMode.DARK to "Dark Mode"
+            ).forEach { (mode, label) ->
+              val isSelected = themeMode == mode
               Surface(
-                shape = CircleShape,
-                color = SchoolMaroonPrimary,
-                modifier = Modifier.size(52.dp)
+                shape = RoundedCornerShape(10.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.primary else colors.subCardBackground,
+                border = BorderStroke(
+                  1.dp,
+                  if (isSelected) MaterialTheme.colorScheme.primary else colors.border
+                ),
+                modifier = Modifier
+                  .weight(1f)
+                  .defaultMinSize(minHeight = 44.dp)
+                  .clip(RoundedCornerShape(10.dp))
+                  .clickable { onThemeModeChange(mode) }
+                  .testTag("theme_mode_${mode.name.lowercase()}")
               ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                  modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                  contentAlignment = Alignment.Center
+                ) {
                   Text(
-                    text = user.name.take(2).uppercase().ifEmpty { "JM" },
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                      fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                   )
                 }
-              }
-              Spacer(modifier = Modifier.width(14.dp))
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = user.name.ifEmpty { "School Member" },
-                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                  text = user.effectiveRoleTitle,
-                  style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                  color = SchoolMaroonPrimary
-                )
-                if (user.customRoleTitle.isNotBlank()) {
-                  Text(
-                    text = "Custom Role: ${user.customRoleTitle}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF64748B)
-                  )
-                }
-              }
-              Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = GoldContainer
-              ) {
-                Text(
-                  text = user.accountStatus.name,
-                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                  color = SchoolMaroonDark,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            Divider(color = Color(0xFFE2E8F0))
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // User Info Grid
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  Icon(Icons.Default.Phone, null, tint = SchoolMaroonPrimary, modifier = Modifier.size(14.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text("Phone", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
-                }
-                Text(
-                  text = user.phone.ifEmpty { "Not Provided" },
-                  style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
-                )
-              }
-              Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  Icon(Icons.Default.Email, null, tint = SchoolMaroonPrimary, modifier = Modifier.size(14.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text("Email", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
-                }
-                Text(
-                  text = user.email.ifEmpty { "None (Phone login)" },
-                  style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
-                )
-              }
-            }
-
-            if (user.admissionNo.isNotBlank()) {
-              Spacer(modifier = Modifier.height(8.dp))
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Badge, null, tint = SchoolMaroonPrimary, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Admission / ID No: ${user.admissionNo}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium))
-              }
-            }
-
-            if (user.assignedClasses.isNotEmpty()) {
-              Spacer(modifier = Modifier.height(8.dp))
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.School, null, tint = SchoolMaroonPrimary, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Assigned Classes: ${user.assignedClasses.joinToString()}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium))
               }
             }
           }
         }
       }
 
-      // 2. Children Transport Management Card (Settings Tab)
-      if (children.isNotEmpty() || user.userRole == UserRole.PARENT || user.isAlsoParent) {
-        item {
-          Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth().testTag("settings_transport_card")
+      // 3. Automatic Data Backup Card
+      item {
+        PremiumCard(modifier = Modifier.testTag("settings_backup_card")) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
           ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.weight(1f)
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(34.dp)
+                  .clip(RoundedCornerShape(10.dp))
+                  .background(colors.successContainer),
+                contentAlignment = Alignment.Center
               ) {
-                Surface(
-                  shape = CircleShape,
-                  color = SchoolMaroonPrimary.copy(alpha = 0.1f),
-                  modifier = Modifier.size(40.dp)
-                ) {
-                  Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                      imageVector = Icons.Default.DirectionsBus,
-                      contentDescription = null,
-                      tint = SchoolMaroonPrimary,
-                      modifier = Modifier.size(22.dp)
-                    )
-                  }
-                }
-                Spacer(modifier = Modifier.width(10.dp))
+                Icon(
+                  imageVector = Icons.Outlined.Backup,
+                  contentDescription = null,
+                  tint = colors.success,
+                  modifier = Modifier.size(18.dp)
+                )
+              }
+              Spacer(modifier = Modifier.width(10.dp))
+              Column {
+                Text(
+                  text = "Automatic Data Backup",
+                  style = MaterialTheme.typography.titleSmall,
+                  color = colors.textPrimary
+                )
+                Text(
+                  text = "Auto-syncs attendance, marks & records",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = colors.textSecondary
+                )
+              }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Switch(
+              checked = autoBackupEnabled,
+              onCheckedChange = onToggleAutoBackup,
+              modifier = Modifier.testTag("auto_backup_switch")
+            )
+          }
+
+          Spacer(modifier = Modifier.height(12.dp))
+
+          PremiumSubCard(contentPadding = PaddingValues(12.dp)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    text = "Children Transport Settings / போக்குவரத்து",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = SchoolMaroonPrimary
+                    text = "Last Backup: ${lastBackupTimestamp.ifBlank { "Auto-synced now" }}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textPrimary
                   )
+                  Spacer(modifier = Modifier.height(2.dp))
                   Text(
-                    text = "Change commute mode (School Van vs Private Transport) for each child anytime. Enter alphanumeric van name or number.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF64748B)
+                    text = "Verified Snapshots: $backupSnapshotCount",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.success
+                  )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                  onClick = onBackupNowClick,
+                  colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                  ),
+                  shape = RoundedCornerShape(10.dp),
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                  modifier = Modifier
+                    .defaultMinSize(minHeight = 40.dp)
+                    .testTag("backup_now_btn")
+                ) {
+                  Text(
+                    text = "Back Up Now",
+                    style = MaterialTheme.typography.labelMedium
                   )
                 }
               }
 
-              Spacer(modifier = Modifier.height(14.dp))
+              Spacer(modifier = Modifier.height(10.dp))
 
-              if (children.isEmpty()) {
-                Surface(
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                OutlinedButton(
+                  onClick = onRestoreBackupClick,
                   shape = RoundedCornerShape(10.dp),
-                  color = Color(0xFFF8FAFC),
-                  border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                  modifier = Modifier.fillMaxWidth()
+                  border = BorderStroke(1.dp, colors.border),
+                  modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 42.dp)
+                    .testTag("restore_backup_btn")
                 ) {
                   Text(
-                    text = "No linked children found. You can link children during registration or via your Parent Profile.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF64748B),
-                    modifier = Modifier.padding(12.dp)
+                    text = "Restore Snapshot",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textPrimary
                   )
                 }
-              } else {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                  children.forEach { child ->
-                    ChildTransportSettingItem(
-                      child = child,
-                      onSave = { usesVan, vanName ->
-                        onUpdateChildTransport(child.id, usesVan, vanName)
-                      }
+                if (isDemoMode) {
+                  OutlinedButton(
+                    onClick = onResetDemoClick,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                      .weight(1f)
+                      .defaultMinSize(minHeight = 42.dp)
+                      .testTag("reset_demo_data_btn")
+                  ) {
+                    Text(
+                      text = "Reset Demo Data",
+                      style = MaterialTheme.typography.labelMedium,
+                      color = colors.warning
                     )
                   }
                 }
@@ -325,133 +501,36 @@ fun SettingsScreen(
         }
       }
 
-      // 3. Language Selection Card (Tamil, English, Malayalam, Hindi, Telugu, Kannada)
-      item {
-        Card(
-          shape = RoundedCornerShape(16.dp),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-          modifier = Modifier.fillMaxWidth().testTag("settings_language_card")
-        ) {
-          Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Icon(
-                imageVector = Icons.Default.Language,
-                contentDescription = null,
-                tint = SchoolMaroonPrimary,
-                modifier = Modifier.size(22.dp)
-              )
-              Spacer(modifier = Modifier.width(10.dp))
-              Column {
+      // 4. Children Transport Management Card
+      if (children.isNotEmpty() || user.userRole == UserRole.PARENT || user.isAlsoParent) {
+        item {
+          PremiumCard(modifier = Modifier.testTag("settings_transport_card")) {
+            SectionHeader(
+              title = "Children Transport Settings",
+              subtitle = "Switch between School Van and Private Transport anytime",
+              icon = Icons.Outlined.DirectionsBus
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (children.isEmpty()) {
+              PremiumSubCard(contentPadding = PaddingValues(12.dp)) {
                 Text(
-                  text = "App Language / மொழி",
-                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                  color = SchoolMaroonPrimary
-                )
-                Text(
-                  text = "Choose your preferred interface language (6 Languages supported)",
+                  text = "No linked children found. Link children during registration or via your Parent Portal.",
                   style = MaterialTheme.typography.bodySmall,
-                  color = Color(0xFF64748B)
+                  color = colors.textSecondary
                 )
               }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 6 Language Selection Grid (2 Columns x 3 Rows)
-            val languages = AppLanguage.entries
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              for (i in languages.indices step 2) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                  val lang1 = languages[i]
-                  val isSelected1 = lang1 == currentLanguage
-                  Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isSelected1) SchoolMaroonPrimary else Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, if (isSelected1) SchoolMaroonPrimary else Color(0xFFE2E8F0)),
-                    modifier = Modifier
-                      .weight(1f)
-                      .clip(RoundedCornerShape(12.dp))
-                      .clickable { onLanguageChange(lang1) }
-                      .testTag("settings_lang_${lang1.code}")
-                  ) {
-                    Row(
-                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                      Column {
-                        Text(
-                          text = lang1.nativeName,
-                          style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                          color = if (isSelected1) Color.White else Color(0xFF1E293B)
-                        )
-                        Text(
-                          text = if (lang1 == AppLanguage.ENGLISH) "English (Default)" else lang1.label,
-                          style = MaterialTheme.typography.labelSmall,
-                          color = if (isSelected1) GoldAccent else Color(0xFF64748B)
-                        )
-                      }
-                      if (isSelected1) {
-                        Icon(
-                          imageVector = Icons.Default.CheckCircle,
-                          contentDescription = null,
-                          tint = GoldAccent,
-                          modifier = Modifier.size(18.dp)
-                        )
-                      }
+            } else {
+              Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                children.forEach { child ->
+                  ChildTransportSettingItem(
+                    child = child,
+                    activeBusNames = activeBusNames,
+                    onSave = { usesVan, vanName ->
+                      onUpdateChildTransport(child.id, usesVan, vanName)
                     }
-                  }
-
-                  if (i + 1 < languages.size) {
-                    val lang2 = languages[i + 1]
-                    val isSelected2 = lang2 == currentLanguage
-                    Surface(
-                      shape = RoundedCornerShape(12.dp),
-                      color = if (isSelected2) SchoolMaroonPrimary else Color(0xFFF8FAFC),
-                      border = BorderStroke(1.dp, if (isSelected2) SchoolMaroonPrimary else Color(0xFFE2E8F0)),
-                      modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onLanguageChange(lang2) }
-                        .testTag("settings_lang_${lang2.code}")
-                    ) {
-                      Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                      ) {
-                        Column {
-                          Text(
-                            text = lang2.nativeName,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = if (isSelected2) Color.White else Color(0xFF1E293B)
-                          )
-                          Text(
-                            text = if (lang2 == AppLanguage.ENGLISH) "English (Default)" else lang2.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected2) GoldAccent else Color(0xFF64748B)
-                          )
-                        }
-                        if (isSelected2) {
-                          Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = GoldAccent,
-                            modifier = Modifier.size(18.dp)
-                          )
-                        }
-                      }
-                    }
-                  } else {
-                    Spacer(modifier = Modifier.weight(1f))
-                  }
+                  )
                 }
               }
             }
@@ -459,152 +538,160 @@ fun SettingsScreen(
         }
       }
 
-      // 3. System Integrity & Security Status Card
+      // 5. Language Selection Card
       item {
-        Card(
-          shape = RoundedCornerShape(16.dp),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-          modifier = Modifier.fillMaxWidth().testTag("settings_security_card")
-        ) {
-          Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Icon(
-                imageVector = Icons.Default.Security,
-                contentDescription = null,
-                tint = Color(0xFF0D9488),
-                modifier = Modifier.size(22.dp)
-              )
-              Spacer(modifier = Modifier.width(10.dp))
-              Column {
-                Text(
-                  text = "Security & Cloud Infrastructure",
-                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                  color = Color(0xFF0F172A)
+        PremiumCard(modifier = Modifier.testTag("settings_language_card")) {
+          SectionHeader(
+            title = "App Language",
+            subtitle = "Choose your preferred interface language",
+            icon = Icons.Outlined.Language
+          )
+          Spacer(modifier = Modifier.height(12.dp))
+
+          val languages = AppLanguage.entries
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (i in languages.indices step 2) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                val lang1 = languages[i]
+                LanguageOptionTile(
+                  lang = lang1,
+                  isSelected = lang1 == currentLanguage,
+                  onClick = { onLanguageChange(lang1) },
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("settings_lang_${lang1.code}")
                 )
-                Text(
-                  text = "Enterprise security standards active",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = Color(0xFF64748B)
-                )
+
+                if (i + 1 < languages.size) {
+                  val lang2 = languages[i + 1]
+                  LanguageOptionTile(
+                    lang = lang2,
+                    isSelected = lang2 == currentLanguage,
+                    onClick = { onLanguageChange(lang2) },
+                    modifier = Modifier
+                      .weight(1f)
+                      .testTag("settings_lang_${lang2.code}")
+                  )
+                } else {
+                  Spacer(modifier = Modifier.weight(1f))
+                }
               }
             }
+          }
+        }
+      }
 
-            Spacer(modifier = Modifier.height(12.dp))
+      // 6. Security & Cloud Infrastructure Card
+      item {
+        PremiumCard(modifier = Modifier.testTag("settings_security_card")) {
+          SectionHeader(
+            title = "Security & Cloud Infrastructure",
+            subtitle = "Institutional data protection active",
+            icon = Icons.Outlined.Security
+          )
+          Spacer(modifier = Modifier.height(12.dp))
 
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SecurityStatusRow(
-              icon = Icons.Default.Lock,
+              icon = Icons.Outlined.Lock,
               title = "Firebase App Check Protection",
-              subtitle = "Debug provider token initialized & verified"
+              subtitle = "Verified app integrity & authenticated requests"
             )
             SecurityStatusRow(
-              icon = Icons.Default.AutoAwesome,
-              title = "Gemini 3.8 Flash AI Engine",
-              subtitle = "Connected for circulars, homework & tutor assistance"
+              icon = Icons.Outlined.AutoAwesome,
+              title = "Gemini AI Academic Engine",
+              subtitle = "Connected for circulars, homework & study assistance"
             )
             SecurityStatusRow(
-              icon = Icons.Default.CloudDone,
-              title = "Cloud Firestore Database",
-              subtitle = "Live real-time sync with local SQLite Room cache"
+              icon = Icons.Outlined.CloudDone,
+              title = "Cloud Firestore Database (Asia-South1)",
+              subtitle = "Real-time sync with local Room cache & backup"
             )
           }
         }
       }
 
-      // 4. Account Deletion (Danger Zone)
+      // 7. Account Deletion (Danger Zone)
       item {
-        Card(
-          shape = RoundedCornerShape(16.dp),
-          colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1F2)),
-          border = BorderStroke(1.dp, Color(0xFFFECDD3)),
-          modifier = Modifier.fillMaxWidth().testTag("settings_danger_card")
+        PremiumCard(
+          containerColor = colors.errorContainer,
+          borderColor = colors.error.copy(alpha = 0.35f),
+          modifier = Modifier.testTag("settings_danger_card")
         ) {
-          Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Icon(
-                imageVector = Icons.Default.Warning,
-                contentDescription = null,
-                tint = StatusAbsentRed,
-                modifier = Modifier.size(22.dp)
-              )
-              Spacer(modifier = Modifier.width(10.dp))
-              Column {
-                Text(
-                  text = "Account Management & Deletion",
-                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                  color = StatusAbsentRed
-                )
-                Text(
-                  text = "Permanently remove your profile and data",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = Color(0xFF881337)
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-              text = "If you delete your account, your access to Jayanthi Matric school portals, live van tracking, student records, and class notifications will be permanently revoked.",
-              style = MaterialTheme.typography.bodySmall,
-              color = Color(0xFF4C0519)
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.Warning,
+              contentDescription = null,
+              tint = colors.error,
+              modifier = Modifier.size(22.dp)
             )
-
-            Spacer(modifier = Modifier.height(14.dp))
-            Button(
-              onClick = { showDeleteConfirmDialog = true },
-              colors = ButtonDefaults.buttonColors(containerColor = StatusAbsentRed),
-              shape = RoundedCornerShape(10.dp),
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("delete_account_btn")
-            ) {
-              Icon(Icons.Default.DeleteForever, contentDescription = null, tint = Color.White)
-              Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
               Text(
-                text = SchoolLanguageStrings.deleteAccount(currentLanguage),
-                fontWeight = FontWeight.Bold,
-                color = Color.White
+                text = "Account Management & Deletion",
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.error
+              )
+              Text(
+                text = "Permanently remove your profile and data",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary
               )
             }
           }
-        }
-      }
 
-      item {
-        Spacer(modifier = Modifier.height(24.dp))
+          Spacer(modifier = Modifier.height(10.dp))
+          Text(
+            text = "If you delete your account, your access to Jayanthi Matric school portals, live van tracking, student records, and notifications will be permanently revoked.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textPrimary
+          )
+
+          Spacer(modifier = Modifier.height(14.dp))
+          PremiumPrimaryButton(
+            text = SchoolLanguageStrings.deleteAccount(currentLanguage),
+            onClick = { showDeleteConfirmDialog = true },
+            icon = Icons.Outlined.DeleteForever,
+            containerColor = colors.error,
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("delete_account_btn")
+          )
+        }
       }
     }
   }
 
-  // Delete Account Confirmation Dialog
   if (showDeleteConfirmDialog) {
     AlertDialog(
       onDismissRequest = { showDeleteConfirmDialog = false },
+      containerColor = colors.cardBackground,
       icon = {
         Icon(
-          imageVector = Icons.Default.DeleteForever,
+          imageVector = Icons.Outlined.DeleteForever,
           contentDescription = null,
-          tint = StatusAbsentRed,
-          modifier = Modifier.size(36.dp)
+          tint = colors.error,
+          modifier = Modifier.size(32.dp)
         )
       },
       title = {
         Text(
           text = "Permanently Delete Account?",
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-          color = StatusAbsentRed
+          style = MaterialTheme.typography.titleMedium,
+          color = colors.error
         )
       },
       text = {
         Text(
-          text = "Are you sure you want to permanently delete your account for ${user.name}? This will remove your account from the Jayanthi Matric Hr. Sec. School database and immediately log you out. This action cannot be undone.",
-          style = MaterialTheme.typography.bodyMedium
+          text = "Are you sure you want to permanently delete your account for ${user.name}? This removes your account from the Jayanthi Matric Hr. Sec. School database and signs you out immediately.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = colors.textSecondary
         )
       },
       confirmButton = {
@@ -613,15 +700,17 @@ fun SettingsScreen(
             showDeleteConfirmDialog = false
             onDeleteAccount(user.id)
           },
-          colors = ButtonDefaults.buttonColors(containerColor = StatusAbsentRed),
+          colors = ButtonDefaults.buttonColors(containerColor = colors.error),
+          shape = RoundedCornerShape(10.dp),
           modifier = Modifier.testTag("confirm_delete_account_btn")
         ) {
-          Text("Yes, Delete My Account", fontWeight = FontWeight.Bold, color = Color.White)
+          Text("Yes, Delete", color = Color.White, fontWeight = FontWeight.SemiBold)
         }
       },
       dismissButton = {
         OutlinedButton(
           onClick = { showDeleteConfirmDialog = false },
+          shape = RoundedCornerShape(10.dp),
           modifier = Modifier.testTag("cancel_delete_account_btn")
         ) {
           Text("Cancel")
@@ -632,42 +721,95 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun LanguageOptionTile(
+  lang: AppLanguage,
+  isSelected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val colors = MaterialTheme.appColors
+  Surface(
+    shape = RoundedCornerShape(12.dp),
+    color = if (isSelected) MaterialTheme.colorScheme.primary else colors.subCardBackground,
+    border = BorderStroke(
+      1.dp,
+      if (isSelected) MaterialTheme.colorScheme.primary else colors.border
+    ),
+    modifier = modifier
+      .defaultMinSize(minHeight = 52.dp)
+      .clip(RoundedCornerShape(12.dp))
+      .clickable(onClick = onClick)
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = lang.nativeName,
+          style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+          color = if (isSelected) MaterialTheme.colorScheme.onPrimary else colors.textPrimary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+        Text(
+          text = if (lang == AppLanguage.ENGLISH) "English (Default)" else lang.label,
+          style = MaterialTheme.typography.labelSmall,
+          color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f) else colors.textSecondary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+      if (isSelected) {
+        Spacer(modifier = Modifier.width(4.dp))
+        Icon(
+          imageVector = Icons.Outlined.CheckCircle,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.onPrimary,
+          modifier = Modifier.size(18.dp)
+        )
+      }
+    }
+  }
+}
+
+@Composable
 private fun SecurityStatusRow(
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  icon: ImageVector,
   title: String,
   subtitle: String
 ) {
+  val colors = MaterialTheme.appColors
   Row(
     verticalAlignment = Alignment.CenterVertically,
-    modifier = Modifier
-      .fillMaxWidth()
-      .padding(vertical = 6.dp)
+    modifier = Modifier.fillMaxWidth()
   ) {
-    Surface(
-      shape = CircleShape,
-      color = Color(0xFFCCFBF1),
-      modifier = Modifier.size(32.dp)
+    Box(
+      modifier = Modifier
+        .size(34.dp)
+        .clip(RoundedCornerShape(10.dp))
+        .background(colors.successContainer),
+      contentAlignment = Alignment.Center
     ) {
-      Box(contentAlignment = Alignment.Center) {
-        Icon(
-          imageVector = icon,
-          contentDescription = null,
-          tint = Color(0xFF0F766E),
-          modifier = Modifier.size(16.dp)
-        )
-      }
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = colors.success,
+        modifier = Modifier.size(17.dp)
+      )
     }
     Spacer(modifier = Modifier.width(10.dp))
     Column {
       Text(
         text = title,
-        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-        color = Color(0xFF0F172A)
+        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+        color = colors.textPrimary
       )
       Text(
         text = subtitle,
         style = MaterialTheme.typography.labelSmall,
-        color = Color(0xFF64748B)
+        color = colors.textSecondary
       )
     }
   }
@@ -676,196 +818,179 @@ private fun SecurityStatusRow(
 @Composable
 private fun ChildTransportSettingItem(
   child: Student,
+  activeBusNames: List<String> = emptyList(),
   onSave: (usesSchoolVan: Boolean, vanName: String) -> Unit
 ) {
-  val initialUsesVan = child.vanRouteId.isNotBlank()
-  var usesSchoolVan by remember(child.id, child.vanRouteId) { mutableStateOf(initialUsesVan) }
-  var vanNameInput by remember(child.id, child.vanRouteId) {
-    mutableStateOf(if (child.vanRouteId.isNotBlank()) child.vanRouteId else "Van 01")
+  val colors = MaterialTheme.appColors
+  val initialUsesVan = child.usesSchoolVan && (child.vanRouteId.isNotBlank() || child.vanName.isNotBlank())
+  var usesSchoolVan by remember(child.id, child.usesSchoolVan, child.vanRouteId, child.vanName) {
+    mutableStateOf(initialUsesVan)
+  }
+  var vanNameInput by remember(child.id, child.vanRouteId, child.vanName) {
+    mutableStateOf(child.vanName.ifBlank { child.vanRouteId })
   }
   var isSavedFeedback by remember { mutableStateOf(false) }
 
-  Surface(
-    shape = RoundedCornerShape(14.dp),
-    color = Color(0xFFF8FAFC),
-    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-    modifier = Modifier.fillMaxWidth().testTag("settings_child_${child.admissionNo}_card")
+  PremiumSubCard(
+    contentPadding = PaddingValues(14.dp),
+    modifier = Modifier.testTag("settings_child_${child.admissionNo}_card")
   ) {
-    Column(modifier = Modifier.padding(14.dp)) {
-      // Child Header with Badges
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Column {
-          Text(
-            text = child.name.ifBlank { "Child" },
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = Color(0xFF1E293B)
-          )
-          Text(
-            text = "Class ${child.classSection} • Adm #${child.admissionNo}",
-            style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF64748B)
-          )
-        }
-
-        Surface(
-          shape = RoundedCornerShape(8.dp),
-          color = if (usesSchoolVan) GoldContainer else Color(0xFFE2E8F0)
-        ) {
-          Text(
-            text = if (usesSchoolVan) "🚌 ${vanNameInput.ifBlank { "Van" }}" else "🚗 Private",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = if (usesSchoolVan) SchoolMaroonDark else Color(0xFF475569),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-          )
-        }
-      }
-
-      Spacer(modifier = Modifier.height(10.dp))
-
-      // Mode Selector Buttons
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-      ) {
-        Surface(
-          shape = RoundedCornerShape(10.dp),
-          color = if (usesSchoolVan) SchoolMaroonPrimary else Color.White,
-          border = BorderStroke(1.dp, if (usesSchoolVan) SchoolMaroonPrimary else Color(0xFFCBD5E1)),
-          modifier = Modifier
-            .weight(1f)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable {
-              usesSchoolVan = true
-              isSavedFeedback = false
-            }
-            .testTag("settings_child_${child.admissionNo}_van_btn")
-        ) {
-          Row(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Icon(
-              imageVector = Icons.Default.DirectionsBus,
-              contentDescription = null,
-              tint = if (usesSchoolVan) Color.White else SchoolMaroonPrimary,
-              modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-              text = "🚌 School Van",
-              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-              color = if (usesSchoolVan) Color.White else Color(0xFF1E293B)
-            )
-          }
-        }
-
-        Surface(
-          shape = RoundedCornerShape(10.dp),
-          color = if (!usesSchoolVan) SchoolMaroonPrimary else Color.White,
-          border = BorderStroke(1.dp, if (!usesSchoolVan) SchoolMaroonPrimary else Color(0xFFCBD5E1)),
-          modifier = Modifier
-            .weight(1f)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable {
-              usesSchoolVan = false
-              isSavedFeedback = false
-            }
-            .testTag("settings_child_${child.admissionNo}_private_btn")
-        ) {
-          Row(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text(
-              text = "🚗 Private Transport",
-              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-              color = if (!usesSchoolVan) Color.White else Color(0xFF1E293B)
-            )
-          }
-        }
-      }
-
-      // If School Van is chosen: Enter van name / number (letters or numbers)
-      if (usesSchoolVan) {
-        Spacer(modifier = Modifier.height(10.dp))
-        OutlinedTextField(
-          value = vanNameInput,
-          onValueChange = {
-            vanNameInput = it
-            isSavedFeedback = false
-          },
-          label = { Text("School Van Name / Number (Letters & Numbers) *") },
-          placeholder = { Text("e.g. Van 3, Route 4A, Van 01, or 12B") },
-          supportingText = { Text("Enter alphanumeric van name or number for live route alerts", fontSize = 10.sp, color = Color(0xFF64748B)) },
-          leadingIcon = { Icon(Icons.Default.DirectionsBus, null, tint = SchoolMaroonPrimary) },
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth().testTag("settings_child_${child.admissionNo}_van_input")
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = child.name.ifBlank { "Child" },
+          style = MaterialTheme.typography.titleSmall,
+          color = colors.textPrimary
         )
+        Text(
+          text = "Class ${child.classSection} • Adm #${child.admissionNo}",
+          style = MaterialTheme.typography.bodySmall,
+          color = colors.textSecondary
+        )
+      }
+      Spacer(modifier = Modifier.width(8.dp))
+      StatusBadgePill(
+        text = if (usesSchoolVan) vanNameInput.ifBlank { "School Van" } else "Private",
+        tone = if (usesSchoolVan) BadgeTone.NAVY else BadgeTone.NEUTRAL
+      )
+    }
 
+    Spacer(modifier = Modifier.height(10.dp))
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+      PremiumChip(
+        label = "School Van",
+        selected = usesSchoolVan,
+        onClick = {
+          usesSchoolVan = true
+          isSavedFeedback = false
+        },
+        icon = Icons.Outlined.DirectionsBus,
+        modifier = Modifier
+          .weight(1f)
+          .testTag("settings_child_${child.admissionNo}_van_btn")
+      )
+      PremiumChip(
+        label = "Private",
+        selected = !usesSchoolVan,
+        onClick = {
+          usesSchoolVan = false
+          isSavedFeedback = false
+        },
+        icon = Icons.Outlined.DirectionsCar,
+        modifier = Modifier
+          .weight(1f)
+          .testTag("settings_child_${child.admissionNo}_private_btn")
+      )
+    }
+
+    if (usesSchoolVan) {
+      Spacer(modifier = Modifier.height(10.dp))
+      OutlinedTextField(
+        value = vanNameInput,
+        onValueChange = {
+          vanNameInput = it
+          isSavedFeedback = false
+        },
+        label = { Text("School Van Name / Number *") },
+        placeholder = { Text("e.g. Van 1, Van 4, 4A") },
+        supportingText = {
+          Text(
+            text = "Enter alphanumeric van name or number for live GPS",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textSecondary
+          )
+        },
+        leadingIcon = { Icon(Icons.Outlined.DirectionsBus, null) },
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        colors = premiumOutlinedTextFieldColors(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("settings_child_${child.admissionNo}_van_input")
+      )
+
+      val busQuickList = activeBusNames.distinct()
+      if (busQuickList.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+          text = "Quick Select Van Name",
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+          color = colors.textSecondary
+        )
         Spacer(modifier = Modifier.height(6.dp))
         Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-          listOf("Van 1", "Van 2", "Van 3", "Van 4", "Van 5", "Route 1", "Route 2", "Route 3", "Van 01 - Palladam", "Van 04 - Arulpuram").forEach { vOpt ->
-            val isSelected = vanNameInput == vOpt
-            Surface(
-              shape = RoundedCornerShape(8.dp),
-              color = if (isSelected) GoldContainer else Color.White,
-              border = BorderStroke(1.dp, if (isSelected) GoldAccent else Color(0xFFCBD5E1)),
-              modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable {
-                  vanNameInput = vOpt
-                  isSavedFeedback = false
-                }
-            ) {
-              Text(
-                text = vOpt,
-                fontSize = 11.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                color = if (isSelected) SchoolMaroonDark else Color(0xFF334155),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-              )
-            }
+          busQuickList.forEach { vOpt ->
+            val isSelected = vanNameInput.equals(vOpt, ignoreCase = true)
+            PremiumChip(
+              label = vOpt,
+              selected = isSelected,
+              onClick = {
+                vanNameInput = vOpt
+                isSavedFeedback = false
+              }
+            )
           }
         }
       }
+    }
 
-      Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(12.dp))
 
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      if (isSavedFeedback) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(
+            imageVector = Icons.Outlined.CheckCircle,
+            contentDescription = null,
+            tint = colors.success,
+            modifier = Modifier.size(16.dp)
+          )
+          Spacer(modifier = Modifier.width(4.dp))
+          Text(
+            text = "Saved",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.success
+          )
+        }
+      } else {
+        Spacer(modifier = Modifier.width(1.dp))
+      }
+
+      Button(
+        onClick = {
+          onSave(usesSchoolVan, vanNameInput.trim())
+          isSavedFeedback = true
+        },
+        colors = ButtonDefaults.buttonColors(
+          containerColor = MaterialTheme.colorScheme.primary,
+          contentColor = MaterialTheme.colorScheme.onPrimary
+        ),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+          .defaultMinSize(minHeight = 44.dp)
+          .testTag("settings_save_transport_${child.admissionNo}")
       ) {
-        if (isSavedFeedback) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = StatusPresentGreen, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("Saved Successfully", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = StatusPresentGreen)
-          }
-        } else {
-          Spacer(modifier = Modifier.width(1.dp))
-        }
-
-        Button(
-          onClick = {
-            onSave(usesSchoolVan, vanNameInput.trim())
-            isSavedFeedback = true
-          },
-          colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
-          shape = RoundedCornerShape(8.dp),
-          modifier = Modifier.testTag("settings_save_transport_${child.admissionNo}")
-        ) {
-          Text(text = "Save Transport Preference", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
+        Text(
+          text = "Save Preference",
+          style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)
+        )
       }
     }
   }

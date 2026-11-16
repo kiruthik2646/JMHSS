@@ -140,7 +140,7 @@ object BusGeofenceNotificationHelper {
    * @param context Application context
    * @param routeNumber e.g. "Route 04"
    * @param vehicleNumber e.g. "TN 30 BD 4589"
-   * @param stopName e.g. "Ammapet Main Road"
+   * @param stopName e.g. "Arulpuram Bus Stop"
    * @param studentName e.g. "Kavin M."
    * @param distanceMeters current distance to stop
    * @param tripId active trip identifier
@@ -212,7 +212,7 @@ object BusGeofenceNotificationHelper {
 
         Please ensure your child is ready at the pickup point. Driver phone contacts and live GPS telemetry can be viewed in the portal.
 
-        — JMHSS Transport Desk, Salem, Tamil Nadu
+        — JMHSS Transport Desk, Tiruppur - 5, Tamil Nadu
       """.trimIndent()
 
       val notificationBuilder = NotificationCompat.Builder(context, CHANNEL_ID)

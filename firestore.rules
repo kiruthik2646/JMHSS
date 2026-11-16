@@ -84,5 +84,26 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow write: if isSignedIn();
     }
+
+    match /homework/{homeworkId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    match /school_backups/{backupId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /device_fcm_tokens/{tokenId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /account_creation_logs/{logId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /staff_contacts/{contactId} {
+      allow read, write: if isSignedIn();
+    }
   }
 }

@@ -8,6 +8,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -15,7 +16,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import com.example.ui.theme.ThemeMode
 import com.example.service.BirthdayNotificationHelper
 import com.example.service.StudentBirthdayBackgroundService
 import com.example.ui.settings.SettingsScreen
@@ -34,13 +37,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +57,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.example.ui.components.DialogHeader
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.PremiumSubCard
+import com.example.ui.theme.appColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,8 +132,24 @@ class MainActivity : ComponentActivity() {
     }
 
     setContent {
-      JMHSSTheme {
-        JmhssApp(viewModel = viewModel, activity = this)
+      val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+      val isDark = when (themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+      }
+      LaunchedEffect(isDark) {
+        enableEdgeToEdge(
+          statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+          navigationBarStyle = if (isDark) {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+          } else {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+          }
+        )
+      }
+      JMHSSTheme(darkTheme = isDark) {
+        JmhssApp(viewModel = viewModel, activity = this, isDarkTheme = isDark)
       }
     }
   }
@@ -132,6 +160,7 @@ class MainActivity : ComponentActivity() {
 fun JmhssApp(
   viewModel: MainViewModel,
   activity: Activity,
+  isDarkTheme: Boolean = false,
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
@@ -158,6 +187,11 @@ fun JmhssApp(
   val cachedTripEvents by viewModel.cachedTripEvents.collectAsStateWithLifecycle()
   val pendingSyncCount by viewModel.pendingSyncCount.collectAsStateWithLifecycle()
   val homework by viewModel.homework.collectAsStateWithLifecycle()
+  val allActiveBusNames by viewModel.allActiveBusNames.collectAsStateWithLifecycle()
+  val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+  val autoBackupEnabled by viewModel.autoBackupEnabled.collectAsStateWithLifecycle()
+  val lastBackupTimestamp by viewModel.lastBackupTimestamp.collectAsStateWithLifecycle()
+  val backupSnapshotCount by viewModel.backupSnapshotCount.collectAsStateWithLifecycle()
 
   // Gemini AI States
   val aiInsightState by viewModel.aiInsightState.collectAsStateWithLifecycle()
@@ -169,6 +203,7 @@ fun JmhssApp(
 
   var showNotificationsSheet by remember { mutableStateOf(false) }
   var showSettingsScreen by remember { mutableStateOf(false) }
+  var dismissedEmergencyKey by remember { mutableStateOf<String?>(null) }
 
   val notificationPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
@@ -227,14 +262,16 @@ fun JmhssApp(
     AuthScreen(
       currentLanguage = currentLanguage,
       existingUsers = allUsers,
+      activeBusNames = allActiveBusNames,
+      staffContacts = staffContacts,
       onLanguageChange = { viewModel.setLanguage(it) },
-      onLogin = { identifier, role ->
-        val success = viewModel.login(identifier, role)
+      onLogin = { identifier, role, enteredBusName ->
+        val success = viewModel.login(identifier, role, enteredBusName)
         if (!success) {
           Toast.makeText(context, "Invalid credentials for ${role.displayName}", Toast.LENGTH_SHORT).show()
         }
       },
-      onRegister = { name, phone, email, admissionNo, role, assignedClass, lang, children, driverVan, classTeacherFor, subjectSpecialization, subjectClasses, customRole, dob, usesSchoolVan, vanName, isAlsoParent ->
+      onRegister = { name, phone, email, admissionNo, role, assignedClass, lang, children, driverVan, classTeacherFor, subjectSpecialization, subjectClasses, customRole, dob, usesSchoolVan, vanName, isAlsoParent, classSubjectsMap ->
         viewModel.register(
           name = name,
           phone = phone,
@@ -252,7 +289,8 @@ fun JmhssApp(
           dob = dob,
           usesSchoolVan = usesSchoolVan,
           vanName = vanName,
-          isAlsoParent = isAlsoParent
+          isAlsoParent = isAlsoParent,
+          classSubjectsMap = classSubjectsMap
         )
         Toast.makeText(context, "Registration submitted for verification!", Toast.LENGTH_LONG).show()
       },
@@ -266,11 +304,18 @@ fun JmhssApp(
 
   Scaffold(
     modifier = modifier.fillMaxSize(),
+    containerColor = MaterialTheme.colorScheme.background,
+    contentWindowInsets = WindowInsets(0.dp),
     topBar = {
       JmhssTopBar(
         currentUser = activeUser,
         notificationCount = notifications.size,
         currentLanguage = currentLanguage,
+        isDarkTheme = isDarkTheme,
+        onToggleDarkMode = {
+          val nextMode = if (isDarkTheme) ThemeMode.LIGHT else ThemeMode.DARK
+          viewModel.setThemeMode(nextMode)
+        },
         onChangeLanguage = { viewModel.setLanguage(it) },
         onOpenNotifications = { showNotificationsSheet = true },
         onOpenSettings = { showSettingsScreen = true },
@@ -292,7 +337,34 @@ fun JmhssApp(
         SettingsScreen(
           user = activeUser,
           currentLanguage = currentLanguage,
+          themeMode = themeMode,
+          onThemeModeChange = { viewModel.setThemeMode(it) },
+          isDemoMode = viewModel.isDemoMode,
+          autoBackupEnabled = autoBackupEnabled,
+          lastBackupTimestamp = lastBackupTimestamp,
+          backupSnapshotCount = backupSnapshotCount,
+          onToggleAutoBackup = { enabled ->
+            viewModel.setAutoBackupEnabled(enabled)
+            Toast.makeText(context, if (enabled) "Automatic Data Backup enabled" else "Automatic Data Backup paused", Toast.LENGTH_SHORT).show()
+          },
+          onBackupNowClick = {
+            viewModel.performManualBackup()
+            Toast.makeText(context, "Cloud & Local Backup completed!", Toast.LENGTH_SHORT).show()
+          },
+          onRestoreBackupClick = {
+            val restored = viewModel.restoreLatestBackup()
+            Toast.makeText(
+              context,
+              if (restored) "Latest backup snapshot restored!" else "No saved backup snapshot found yet.",
+              Toast.LENGTH_SHORT
+            ).show()
+          },
+          onResetDemoClick = {
+            viewModel.resetDemoData()
+            Toast.makeText(context, "Demo Tiruppur dataset reset to defaults!", Toast.LENGTH_SHORT).show()
+          },
           children = parentChildren,
+          activeBusNames = allActiveBusNames,
           onUpdateChildTransport = { studentId, usesVan, vanName ->
             viewModel.updateChildTransport(studentId, usesVan, vanName)
             Toast.makeText(context, "Transport mode updated successfully", Toast.LENGTH_SHORT).show()
@@ -308,78 +380,154 @@ fun JmhssApp(
       } else if (activeUser.accountStatus == AccountStatus.PENDING) {
         PendingApprovalScreen(
           user = activeUser,
-          onSwitchToDemo = { role -> viewModel.loginWithRole(role) },
           onRefreshStatus = {
-            Toast.makeText(context, "Checking approval status with Principal Dr. Senthil Kumar...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Checking approval status with School Principal...", Toast.LENGTH_SHORT).show()
           }
         )
       } else {
         val hasDualParentRole = (activeUser.isAlsoParent || activeUser.linkedStudentIds.isNotEmpty()) && activeUser.userRole != UserRole.PARENT
 
+        val latestEmergencyNotice = notices.firstOrNull { it.title.contains("EMERGENCY", ignoreCase = true) }
+        val latestUrgentGrade = gradeAnnouncements.firstOrNull { it.messagePriority == com.example.data.model.MessagePriority.URGENT }
+        val emergencyBannerKey: String?
+        val emergencyTitle: String?
+        val emergencyBody: String?
+        if (latestEmergencyNotice != null) {
+          emergencyBannerKey = "notice_${latestEmergencyNotice.id}_${latestEmergencyNotice.date}"
+          emergencyTitle = latestEmergencyNotice.title
+          emergencyBody = latestEmergencyNotice.content
+        } else if (latestUrgentGrade != null) {
+          emergencyBannerKey = "urgent_${latestUrgentGrade.id}_${latestUrgentGrade.timestamp}"
+          emergencyTitle = "URGENT: ${latestUrgentGrade.title}"
+          emergencyBody = latestUrgentGrade.message
+        } else {
+          emergencyBannerKey = null
+          emergencyTitle = null
+          emergencyBody = null
+        }
+
         Column(modifier = Modifier.fillMaxSize()) {
-          if (hasDualParentRole) {
+          if (emergencyBannerKey != null && emergencyTitle != null && emergencyBody != null && dismissedEmergencyKey != emergencyBannerKey) {
+            val colors = MaterialTheme.appColors
             Surface(
-              color = androidx.compose.ui.graphics.Color(0xFFF8FAFC),
-              shadowElevation = 1.dp,
-              modifier = Modifier.fillMaxWidth()
+              color = colors.errorContainer,
+              border = BorderStroke(1.dp, colors.error.copy(alpha = 0.45f)),
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag("global_emergency_banner"),
+              shape = RoundedCornerShape(12.dp)
             ) {
               Row(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                  .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
               ) {
-                Column {
+                Icon(
+                  imageVector = Icons.Outlined.Warning,
+                  contentDescription = "Emergency Alert",
+                  tint = colors.error,
+                  modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    text = "Dual Persona Active",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                    color = SchoolMaroonPrimary
+                    text = emergencyTitle,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = colors.error,
+                    maxLines = 1
                   )
                   Text(
-                    text = "${activeUser.effectiveRoleTitle} • ${if (activeViewAsParent) "Viewing as Parent" else "Viewing Staff Console"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = emergencyBody,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textPrimary,
+                    maxLines = 2
                   )
                 }
+                IconButton(
+                  onClick = { dismissedEmergencyKey = emergencyBannerKey },
+                  modifier = Modifier
+                    .size(48.dp)
+                    .testTag("dismiss_emergency_banner_btn")
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = "Dismiss Emergency Alert",
+                    tint = colors.textSecondary
+                  )
+                }
+              }
+            }
+          }
 
+          if (hasDualParentRole) {
+            val colors = MaterialTheme.appColors
+            Surface(
+              color = colors.cardBackground,
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Column {
                 Row(
                   modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(androidx.compose.ui.graphics.Color(0xFFE2E8F0))
-                    .padding(2.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                  Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (!activeViewAsParent) SchoolMaroonPrimary else androidx.compose.ui.graphics.Color.Transparent,
-                    modifier = Modifier
-                      .clip(RoundedCornerShape(16.dp))
-                      .clickable { activeViewAsParent = false }
-                      .testTag("staff_view_tab")
-                  ) {
+                  Column(modifier = Modifier.weight(1f)) {
                     Text(
-                      text = "Staff",
-                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                      color = if (!activeViewAsParent) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFF475569),
-                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                      text = "Dual Persona Mode",
+                      style = MaterialTheme.typography.labelLarge,
+                      color = colors.textPrimary
+                    )
+                    Text(
+                      text = "${activeUser.effectiveRoleTitle} · ${if (activeViewAsParent) "Parent Portal" else "Staff Console"}",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = colors.textSecondary
                     )
                   }
+
                   Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (activeViewAsParent) SchoolMaroonPrimary else androidx.compose.ui.graphics.Color.Transparent,
-                    modifier = Modifier
-                      .clip(RoundedCornerShape(16.dp))
-                      .clickable { activeViewAsParent = true }
-                      .testTag("parent_view_tab")
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.subCardBackground,
+                    border = BorderStroke(1.dp, colors.border)
                   ) {
-                    Text(
-                      text = "Parent",
-                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                      color = if (activeViewAsParent) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFF475569),
-                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                    )
+                    Row(modifier = Modifier.padding(3.dp)) {
+                      Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (!activeViewAsParent) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                        modifier = Modifier
+                          .clip(RoundedCornerShape(8.dp))
+                          .clickable { activeViewAsParent = false }
+                          .testTag("staff_view_tab")
+                      ) {
+                        Text(
+                          text = "Staff",
+                          style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                          color = if (!activeViewAsParent) MaterialTheme.colorScheme.onPrimary else colors.textSecondary,
+                          modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                      }
+                      Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (activeViewAsParent) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                        modifier = Modifier
+                          .clip(RoundedCornerShape(8.dp))
+                          .clickable { activeViewAsParent = true }
+                          .testTag("parent_view_tab")
+                      ) {
+                        Text(
+                          text = "Parent",
+                          style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                          color = if (activeViewAsParent) MaterialTheme.colorScheme.onPrimary else colors.textSecondary,
+                          modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                      }
+                    }
                   }
                 }
+                HorizontalDivider(color = colors.border)
               }
             }
           }
@@ -388,11 +536,12 @@ fun JmhssApp(
             if (activeViewAsParent && hasDualParentRole) {
               val linkedStudents = students.filter {
                 activeUser.linkedStudentIds.contains(it.id) || it.parentPhone == activeUser.phone
-              }.ifEmpty { students.take(2) }
+              }
 
               ParentPortalScreen(
                 children = linkedStudents,
                 vanRoutes = vanRoutes,
+                activeBusNames = allActiveBusNames,
                 examMarks = examMarks,
                 leaves = leaves,
                 notices = notices,
@@ -404,25 +553,10 @@ fun JmhssApp(
                 attendanceRecords = attendanceRecords,
                 onSubmitLeave = { student, from, to, reason ->
                   viewModel.submitLeave(student, from, to, reason)
-                  Toast.makeText(context, "Leave submitted to Class Teacher (Mrs. Revathi)!", Toast.LENGTH_SHORT).show()
-                },
-                onSimulateVanProgress = { routeId ->
-                  viewModel.advanceTripStop(routeId)
+                  Toast.makeText(context, "Leave submitted to Class Teacher for review!", Toast.LENGTH_SHORT).show()
                 },
                 onSendBirthdayPush = { student ->
                   viewModel.sendBirthdayPushNotification(student, force = true)
-                },
-                onTriggerGeofenceTestPush = { routeId, studentId ->
-                  val sent = viewModel.triggerGeofenceTestPush(routeId, studentId)
-                  if (sent) {
-                    Toast.makeText(context, "Geofence proximity push alert delivered to parent device!", Toast.LENGTH_SHORT).show()
-                  } else {
-                    Toast.makeText(context, "Please enable notification permissions to view alert", Toast.LENGTH_SHORT).show()
-                  }
-                },
-                onSimulateBusApproaching = { routeId, stopName ->
-                  viewModel.simulateBusApproachingStop(routeId, stopName)
-                  Toast.makeText(context, "Bus moved to 350m from $stopName! Geofence alert dispatched.", Toast.LENGTH_SHORT).show()
                 },
                 onRequestAcademicInsights = { student ->
                   selectedStudentForAiInsights = student
@@ -433,6 +567,10 @@ fun JmhssApp(
                 },
                 onDraftLeaveWithAi = { student, roughReason, startDate, endDate, onResult ->
                   viewModel.generateLeaveReasonWithAi(student, roughReason, startDate, endDate, onResult)
+                },
+                onUpdateStudentTransport = { studentId, usesVan, vanName, vanStop ->
+                  viewModel.updateStudentTransport(studentId, usesVan, vanName, vanStop)
+                  Toast.makeText(context, "Bus transport details updated!", Toast.LENGTH_SHORT).show()
                 }
               )
             } else {
@@ -441,11 +579,12 @@ fun JmhssApp(
           UserRole.PARENT -> {
             val linkedStudents = students.filter {
               activeUser.linkedStudentIds.contains(it.id) || it.parentPhone == activeUser.phone
-            }.ifEmpty { students.take(2) }
+            }
 
             ParentPortalScreen(
               children = linkedStudents,
               vanRoutes = vanRoutes,
+              activeBusNames = allActiveBusNames,
               examMarks = examMarks,
               leaves = leaves,
               notices = notices,
@@ -457,25 +596,10 @@ fun JmhssApp(
               attendanceRecords = attendanceRecords,
               onSubmitLeave = { student, from, to, reason ->
                 viewModel.submitLeave(student, from, to, reason)
-                Toast.makeText(context, "Leave submitted to Class Teacher (Mrs. Revathi)!", Toast.LENGTH_SHORT).show()
-              },
-              onSimulateVanProgress = { routeId ->
-                viewModel.advanceTripStop(routeId)
+                Toast.makeText(context, "Leave submitted to Class Teacher for review!", Toast.LENGTH_SHORT).show()
               },
               onSendBirthdayPush = { student ->
                 viewModel.sendBirthdayPushNotification(student, force = true)
-              },
-              onTriggerGeofenceTestPush = { routeId, studentId ->
-                val sent = viewModel.triggerGeofenceTestPush(routeId, studentId)
-                if (sent) {
-                  Toast.makeText(context, "Geofence proximity push alert delivered to parent device!", Toast.LENGTH_SHORT).show()
-                } else {
-                  Toast.makeText(context, "Please enable notification permissions to view alert", Toast.LENGTH_SHORT).show()
-                }
-              },
-              onSimulateBusApproaching = { routeId, stopName ->
-                viewModel.simulateBusApproachingStop(routeId, stopName)
-                Toast.makeText(context, "Bus moved to 350m from $stopName! Geofence alert dispatched.", Toast.LENGTH_SHORT).show()
               },
               onRequestAcademicInsights = { student ->
                 selectedStudentForAiInsights = student
@@ -486,6 +610,10 @@ fun JmhssApp(
               },
               onDraftLeaveWithAi = { student, roughReason, startDate, endDate, onResult ->
                 viewModel.generateLeaveReasonWithAi(student, roughReason, startDate, endDate, onResult)
+              },
+              onUpdateStudentTransport = { studentId, usesVan, vanName, vanStop ->
+                viewModel.updateStudentTransport(studentId, usesVan, vanName, vanStop)
+                Toast.makeText(context, "Bus transport details updated!", Toast.LENGTH_SHORT).show()
               }
             )
           }
@@ -568,16 +696,35 @@ fun JmhssApp(
           }
 
           UserRole.DRIVER -> {
-            val driverRoute = vanRoutes.firstOrNull { it.id == activeUser.assignedRouteId }
-              ?: vanRoutes.firstOrNull() ?: com.example.data.repository.SchoolRepository.createInitialVanRoutes().first()
+            val driverRoute = vanRoutes.firstOrNull {
+              it.id == activeUser.assignedRouteId ||
+                it.driverId == activeUser.id ||
+                (activeUser.vanName.isNotBlank() && it.busName.equals(activeUser.vanName, ignoreCase = true))
+            } ?: com.example.data.model.VanRoute(
+              id = activeUser.assignedRouteId.ifBlank { "route_${activeUser.id}" },
+              routeNumber = activeUser.vanName.ifBlank { "Unassigned" },
+              busName = activeUser.vanName.ifBlank { "Unassigned Van" },
+              routeName = activeUser.vanName.ifBlank { "Assigned Van" },
+              driverId = activeUser.id,
+              driverName = activeUser.name,
+              driverPhone = activeUser.phone,
+              vehicleNumber = activeUser.vanName,
+              currentLat = 11.0545,
+              currentLng = 77.3482
+            )
 
-            val routeStudents = students.filter { it.vanRouteId == driverRoute.id }
-              .ifEmpty { students }
+            val routeStudents = students.filter {
+              it.usesSchoolVan && (
+                it.vanRouteId == driverRoute.id ||
+                  (driverRoute.busName.isNotBlank() && it.vanName.equals(driverRoute.busName, ignoreCase = true))
+                )
+            }
 
             DriverConsoleScreen(
               driver = activeUser,
               route = driverRoute,
               routeStudents = routeStudents,
+              isDemoMode = viewModel.isDemoMode,
               isOfflineMode = isOfflineMode,
               pendingSyncCount = pendingSyncCount,
               cachedEvents = cachedTripEvents,
@@ -585,7 +732,7 @@ fun JmhssApp(
                 viewModel.setOfflineMode(offline)
                 Toast.makeText(
                   context,
-                  if (offline) "Offline mode simulated! Trip events will cache in Room." else "Back online! Syncing cached events to Firestore...",
+                  if (offline) "Offline mode enabled! Trip events will cache locally in Room." else "Back online! Syncing cached events to Firestore...",
                   Toast.LENGTH_SHORT
                 ).show()
               },
@@ -606,6 +753,17 @@ fun JmhssApp(
               },
               onToggleStudentBoarding = { routeId, studentName ->
                 viewModel.toggleStudentBoarding(routeId, studentName)
+              },
+              onUpdateLiveGps = { routeId, lat, lng, speedKmh ->
+                viewModel.updateDriverGpsLocation(routeId, lat, lng, speedKmh)
+              },
+              onChangeBusName = { driverId, newBusName ->
+                val ok = viewModel.updateDriverBusName(driverId, newBusName)
+                Toast.makeText(
+                  context,
+                  if (ok) "Bus name updated to '$newBusName' (Quick Select synced)" else "Please enter a valid bus name",
+                  Toast.LENGTH_SHORT
+                ).show()
               }
             )
           }
@@ -646,7 +804,7 @@ fun JmhssApp(
                   subjectClasses = subjectClasses,
                   assignedRouteId = assignedRouteId
                 )
-                Toast.makeText(context, "User role reassigned by Principal Dr. Senthil Kumar!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "User role updated by Principal!", Toast.LENGTH_SHORT).show()
               },
               onUpdateUserDetails = { userId, name, phone, email, admNo, role, customRoleTitle, perms, classes, routeId ->
                 viewModel.updateUserDetails(
@@ -667,13 +825,19 @@ fun JmhssApp(
                 viewModel.deleteAccount(userId)
                 Toast.makeText(context, "User account removed from system", Toast.LENGTH_SHORT).show()
               },
-              onSimulateVanProgress = { routeId ->
-                viewModel.advanceTripStop(routeId)
+              onAddVanRoute = { busName, vehicleNo, driverName, driverPhone, stops ->
+                viewModel.addVanRoute(busName, vehicleNo, driverName, driverPhone, stops)
+                Toast.makeText(context, "School van '$busName' added to fleet!", Toast.LENGTH_SHORT).show()
               },
               notices = notices,
+              examMarks = examMarks,
+              staffContacts = staffContacts,
               onPublishNotice = { title, content, category, audience, targetClasses ->
                 viewModel.publishNotice(title, content, category, audience, targetClasses)
                 Toast.makeText(context, "Circular push broadcast dispatched to $audience!", Toast.LENGTH_SHORT).show()
+              },
+              onSendEmergencyNotification = { title, message ->
+                viewModel.sendEmergencyNotification(title, message)
               },
               onAssignHomework = { title, subject, desc, targetClasses, dueDate, priority ->
                 viewModel.assignHomework(title, subject, desc, targetClasses, dueDate, priority)
@@ -682,6 +846,10 @@ fun JmhssApp(
               onDispatchVanDelay = { routeId, delayMessage ->
                 viewModel.dispatchVanDelayNotification(routeId, delayMessage)
                 Toast.makeText(context, "Transport delay push alert dispatched to route passengers!", Toast.LENGTH_SHORT).show()
+              },
+              onUpdateBusName = { routeId, newBusName ->
+                viewModel.updateBusNameByPrincipal(routeId, newBusName)
+                Toast.makeText(context, "Bus name updated to '$newBusName' across fleet and quick select!", Toast.LENGTH_SHORT).show()
               },
               onAiDraftRequest = { prompt, onComplete ->
                 viewModel.draftCircularWithAi(prompt, "School Community", "Official Update", onComplete)
@@ -735,6 +903,10 @@ fun JmhssApp(
             CorrespondentPortalScreen(
               correspondent = activeUser,
               notices = notices,
+              allUsers = allUsers,
+              students = students,
+              vanRoutes = vanRoutes,
+              attendanceRecords = attendanceRecords,
               onPublishDirective = { title, content, audience ->
                 viewModel.publishNotice(
                   title = title,
@@ -761,7 +933,9 @@ fun JmhssApp(
       }
 
       if (showStudyAssistantDialog) {
-        val studentClass = students.firstOrNull()?.grade ?: "10"
+        val studentClass = students.firstOrNull {
+          activeUser.linkedStudentIds.contains(it.id) || it.parentPhone == activeUser.phone
+        }?.grade ?: activeUser.classTeacherFor.ifBlank { "10" }
         GeminiStudyAssistantDialog(
           studentClass = studentClass,
           streamingResponse = studyAssistantText,
@@ -801,74 +975,64 @@ fun NotificationsBottomSheet(
   onDismiss: () -> Unit
 ) {
   val sheetState = rememberModalBottomSheetState()
+  val colors = MaterialTheme.appColors
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = MaterialTheme.colorScheme.surface
+    containerColor = colors.cardBackground
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 20.dp, vertical = 12.dp)
+        .windowInsetsPadding(WindowInsets.navigationBars)
+        .padding(horizontal = 20.dp, vertical = 8.dp)
         .testTag("notifications_sheet")
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(
-            imageVector = Icons.Default.Notifications,
-            contentDescription = null,
-            tint = SchoolMaroonPrimary
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            text = "School Notifications & Alerts",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = SchoolMaroonPrimary
-          )
-        }
-        IconButton(onClick = onDismiss) {
-          Icon(Icons.Default.Close, contentDescription = "Close")
-        }
-      }
+      DialogHeader(
+        title = "Notifications & Alerts",
+        subtitle = "${notifications.size} recent updates",
+        icon = Icons.Outlined.Notifications,
+        onClose = onDismiss,
+        closeIcon = Icons.Outlined.Close
+      )
 
-      Spacer(modifier = Modifier.height(10.dp))
+      Spacer(modifier = Modifier.height(14.dp))
 
-      LazyColumn(modifier = Modifier.fillMaxWidth()) {
-        items(notifications) { msg ->
-          Card(
-            shape = RoundedCornerShape(10.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(vertical = 4.dp)
-          ) {
-            Row(
-              modifier = Modifier.padding(12.dp),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Box(
-                modifier = Modifier
-                  .size(8.dp)
-                  .clip(RoundedCornerShape(4.dp))
-                  .background(SchoolMaroonPrimary)
-              )
-              Spacer(modifier = Modifier.width(10.dp))
-              Text(
-                text = msg,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface
-              )
+      if (notifications.isEmpty()) {
+        EmptyStateCard(
+          icon = Icons.Outlined.Notifications,
+          title = "No New Notifications",
+          description = "Attendance alerts, circulars, and van updates will appear here."
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+      } else {
+        LazyColumn(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          items(notifications) { msg ->
+            PremiumSubCard {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                  modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(colors.secondaryBlue)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                  text = msg,
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = colors.textPrimary
+                )
+              }
             }
           }
-        }
 
-        item {
-          Spacer(modifier = Modifier.height(30.dp))
+          item {
+            Spacer(modifier = Modifier.height(20.dp))
+          }
         }
       }
     }

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JMHSS Interactive Demo Web App — Jayanthi Matric Hr. Sec. School</title>
+  <link rel="icon" type="image/jpeg" href="school_logo.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --navy: #14243A; --blue: #315E91; --bg: #F5F7FA; --card: #FFFFFF; --subcard: #F8FAFC;
+      --text: #202B3C; --muted: #778397; --border: #E7EBF0;
+      --success: #27845B; --success-bg: #E9F6F0;
+      --warning: #D69A35; --warning-bg: #FDF5E6;
+      --error: #D95353; --error-bg: #FDECEC;
+    }
+    html[data-theme="dark"] {
+      --bg: #0D1520; --card: #142031; --subcard: #1A283D; --text: #F1F5F9; --muted: #9AA8BD; --border: #26364D;
+      --success-bg: rgba(39,132,91,.18); --warning-bg: rgba(214,154,53,.16); --error-bg: rgba(217,83,83,.18);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.5; }
+    .topbar { background: var(--navy); color: #FFF; padding: 12px 16px; border-bottom: 3px solid var(--blue); }
+    .topbar-inner { max-width: 1080px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-logo { width: 42px; height: 42px; border-radius: 50%; border: 2px solid #FFF; object-fit: cover; background: #FFF; }
+    .brand-title { font-size: 16px; font-weight: 700; }
+    .brand-sub { font-size: 12px; color: #C6D6EC; }
+    .topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .top-select, .top-btn { background: rgba(255,255,255,0.12); color: #FFF; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; min-height: 36px; display: inline-flex; align-items: center; }
+    .top-select option { color: #14243A; background: #FFF; }
+    .top-btn-danger { background: rgba(217,83,83,0.28); border-color: rgba(217,83,83,0.6); }
+    .demo-bar { background: var(--card); border-bottom: 1px solid var(--border); padding: 10px 16px; }
+    .demo-bar-inner { max-width: 1080px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .demo-label { font-size: 12.5px; font-weight: 700; color: var(--warning); margin-right: 4px; }
+    .demo-chip { min-height: 34px; padding: 5px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--subcard); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .demo-chip:hover { background: var(--blue); color: #FFF; border-color: var(--blue); }
+    .demo-reset { border-color: var(--warning); color: var(--warning); }
+    .main-wrap { max-width: 1080px; margin: 20px auto 60px; padding: 0 16px; }
+    .auth-shell { max-width: 720px; margin: 10px auto; }
+    .tab-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--card); border: 1px solid var(--border); padding: 6px; border-radius: 14px; margin-bottom: 16px; }
+    .tab-btn { min-height: 44px; border: none; background: transparent; color: var(--muted); font-weight: 600; font-size: 14px; border-radius: 10px; cursor: pointer; padding: 8px 14px; }
+    .tab-btn.active { background: var(--navy); color: #FFF; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 10px rgba(20,36,58,0.04); }
+    .subpanel { background: var(--subcard); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .card-title { font-size: 18px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+    .sub-title { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 10px; }
+    .card-sub { font-size: 13.5px; color: var(--muted); margin-bottom: 12px; }
+    .muted-small { font-size: 12.5px; color: var(--muted); }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .field-label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text); margin-bottom: 5px; }
+    .input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); font-size: 14px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 10px 18px; border-radius: 10px; font-size: 14px; font-weight: 600; border: 1px solid transparent; cursor: pointer; text-decoration: none; }
+    .btn.full { width: 100%; }
+    .btn-primary { background: var(--navy); color: #FFF; }
+    .btn-blue { background: var(--blue); color: #FFF; }
+    .btn-err { background: var(--error); color: #FFF; }
+    .btn-ok { background: var(--success); color: #FFF; }
+    .btn-outline { background: var(--subcard); color: var(--text); border-color: var(--border); }
+    .btn-sm { min-height: 36px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--subcard); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+    .btn-sm.btn-ok { background: var(--success); color: #FFF; border-color: var(--success); }
+    .btn-sm.btn-err { background: var(--error); color: #FFF; border-color: var(--error); }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .badge-ok { background: var(--success-bg); color: var(--success); }
+    .badge-warn { background: var(--warning-bg); color: var(--warning); }
+    .badge-err { background: var(--error-bg); color: var(--error); }
+    .badge-info { background: rgba(49,94,145,0.14); color: var(--blue); }
+    .quick-label { font-size: 12px; font-weight: 600; color: var(--muted); margin: 10px 0 6px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { min-height: 36px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
+    .chip.active { background: var(--navy); color: #FFF; border-color: var(--navy); }
+    .portal-nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .nav-pill { min-height: 40px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+    .nav-pill.active { background: var(--navy); color: #FFF; border-color: var(--navy); }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .kpi-box { background: var(--subcard); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .kpi-val { font-size: 18px; font-weight: 700; color: var(--text); }
+    .kpi-lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .row-item { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; margin-top: 8px; background: var(--subcard); font-size: 13.5px; }
+    .map-canvas { width: 100%; height: 280px; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; }
+    .emergency-banner { background: var(--error-bg); border: 1px solid var(--error); color: var(--text); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .toast { position: fixed; bottom: 20px; right: 20px; background: var(--navy); color: #FFF; padding: 12px 18px; border-radius: 12px; font-size: 13.5px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 9999; box-shadow: 0 8px 24px rgba(0,0,0,0.25); }
+    .toast.visible { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="portalRoot"></div>
+  <div id="toastBox" class="toast"></div>
+  <script>window.JMHSS_PORTAL_MODE = 'DEMO';</script>
+  <script src="./portal-engine.js"></script>
+</body>
+</html>

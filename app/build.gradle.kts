@@ -20,6 +20,11 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    val isDemoBuild = (project.findProperty("jmhss.demo")?.toString()?.toBooleanStrictOrNull() == true)
+    buildConfigField("boolean", "IS_DEMO_MODE", isDemoBuild.toString())
+    if (!manifestPlaceholders.containsKey("MAPS_API_KEY")) {
+      manifestPlaceholders["MAPS_API_KEY"] = System.getenv("MAPS_API_KEY") ?: ""
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -98,7 +103,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
-  // implementation(libs.androidx.datastore.preferences)
+  implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -124,6 +129,8 @@ dependencies {
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.play.services.location)
+  implementation(libs.play.services.maps)
+  implementation(libs.maps.compose)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
@@ -145,4 +152,25 @@ dependencies {
 tasks.withType<Test> {
   systemProperty("robolectric.dependency.repo.url", "file:///home/appuser/.m2/repository")
   systemProperty("robolectric.dependency.repo.id", "local")
+}
+
+tasks.register<Copy>("exportRealApk") {
+  dependsOn("assembleDebug")
+  val apkFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+  from(apkFile) {
+    rename { "JMHSS-Real-App.apk" }
+  }
+  from(apkFile) {
+    rename { "JMHSS-School-app-debug.apk" }
+  }
+  into(rootProject.file("public"))
+}
+
+tasks.register<Copy>("exportDemoApk") {
+  dependsOn("assembleDebug")
+  val apkFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+  from(apkFile) {
+    rename { "JMHSS-Demo-App.apk" }
+  }
+  into(rootProject.file("public"))
 }

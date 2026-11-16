@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.data.model.AttendanceStatus
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -130,6 +131,50 @@ class JmhssFirebaseMessagingService : FirebaseMessagingService() {
       dispatchNativeNotification(context, notificationTitle, notificationBody, CHANNEL_BUS_ARRIVAL, 33000 + (routeId.hashCode().let { if (it < 0) -it else it } % 1000))
     }
 
+    /**
+     * Dispatches a high-priority parent notification immediately when attendance is marked.
+     */
+    fun sendAttendancePushNotification(
+      context: Context,
+      studentName: String,
+      classSection: String,
+      status: AttendanceStatus,
+      reason: String = ""
+    ) {
+      createNotificationChannels(context)
+      val statusBadge = when (status) {
+        AttendanceStatus.PRESENT -> "✅ Marked Present"
+        AttendanceStatus.ABSENT -> "⚠️ Marked Absent"
+        AttendanceStatus.LATE -> "⏰ Marked Late"
+        AttendanceStatus.ON_LEAVE -> "📄 Marked On Leave"
+      }
+      val notificationTitle = "$statusBadge • $studentName ($classSection)"
+      val reasonSuffix = if (reason.isNotBlank()) " • Note: $reason" else ""
+      val notificationBody = "Today's morning roll-call updated for $studentName in Class $classSection.$reasonSuffix"
+      dispatchNativeNotification(
+        context = context,
+        title = notificationTitle,
+        body = notificationBody,
+        channelId = CHANNEL_ATTENDANCE,
+        baseId = 34000 + (studentName.hashCode().let { if (it < 0) -it else it } % 1000)
+      )
+    }
+
+    /**
+     * Dispatches an urgent school-wide emergency notification from Principal's Office.
+     */
+    fun sendEmergencyPushNotification(
+      context: Context,
+      title: String,
+      message: String,
+      senderName: String = "Principal's Office"
+    ) {
+      createNotificationChannels(context)
+      val notificationTitle = "🚨 EMERGENCY ALERT: $title"
+      val notificationBody = "[$senderName] $message"
+      dispatchNativeNotification(context, notificationTitle, notificationBody, CHANNEL_ANNOUNCEMENTS, 35000)
+    }
+
     private fun dispatchNativeNotification(
       context: Context,
       title: String,
@@ -166,7 +211,7 @@ class JmhssFirebaseMessagingService : FirebaseMessagingService() {
           .setStyle(NotificationCompat.BigTextStyle().bigText(body))
           .setPriority(NotificationCompat.PRIORITY_HIGH)
           .setAutoCancel(true)
-          .setColor(0xFF800020.toInt())
+          .setColor(0xFF1D4ED8.toInt())
           .setContentIntent(pendingIntent)
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -240,7 +285,7 @@ class JmhssFirebaseMessagingService : FirebaseMessagingService() {
   private fun saveTokenToFirestore(token: String) {
     try {
       val currentUser = FirebaseAuth.getInstance().currentUser
-      val db = FirebaseFirestore.getInstance()
+      val db = FirebaseFirestore.getInstance(getString(R.string.firestore_database_id))
       val userId = currentUser?.uid
 
       val tokenData = mapOf(

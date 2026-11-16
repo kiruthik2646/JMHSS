@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.util.Log
+import com.example.R
 import com.example.data.model.Student
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -52,11 +53,10 @@ class StudentBirthdayBackgroundService : Service() {
      * Directly triggers an immediate check and dispatches birthday push notifications
      * for any student whose birthday matches today.
      */
-    fun triggerImmediateCheck(context: Context, force: Boolean = false) {
+    fun triggerImmediateCheck(context: Context, force: Boolean = false, students: List<Student> = emptyList()) {
       try {
         val todayMmDd = SimpleDateFormat("MM-dd", Locale.getDefault()).format(Date())
-        val initialStudents = com.example.data.repository.SchoolRepository.createInitialStudents()
-        val birthdays = BirthdayNotificationHelper.identifyBirthdaysForToday(initialStudents, todayMmDd)
+        val birthdays = BirthdayNotificationHelper.identifyBirthdaysForToday(students, todayMmDd)
         for (student in birthdays) {
           BirthdayNotificationHelper.sendBirthdayPushNotification(
             context = context,
@@ -103,7 +103,7 @@ class StudentBirthdayBackgroundService : Service() {
    */
   private fun scanAndProcessBirthdays(targetParentPhone: String, targetParentId: String) {
     try {
-      val firestore = FirebaseFirestore.getInstance()
+      val firestore = FirebaseFirestore.getInstance(getString(R.string.firestore_database_id))
       firestore.collection("students").get()
         .addOnSuccessListener { querySnapshot ->
           val students = if (querySnapshot != null && !querySnapshot.isEmpty) {
@@ -115,18 +115,16 @@ class StudentBirthdayBackgroundService : Service() {
               }
             }
           } else {
-            com.example.data.repository.SchoolRepository.createInitialStudents()
+            emptyList()
           }
           processStudentBirthdays(students, targetParentPhone, targetParentId)
         }
         .addOnFailureListener {
-          val fallback = com.example.data.repository.SchoolRepository.createInitialStudents()
-          processStudentBirthdays(fallback, targetParentPhone, targetParentId)
+          processStudentBirthdays(emptyList(), targetParentPhone, targetParentId)
         }
     } catch (e: Exception) {
       Log.w(TAG, "scanAndProcessBirthdays exception: ${e.message}")
-      val fallback = com.example.data.repository.SchoolRepository.createInitialStudents()
-      processStudentBirthdays(fallback, targetParentPhone, targetParentId)
+      processStudentBirthdays(emptyList(), targetParentPhone, targetParentId)
     }
   }
 
@@ -136,7 +134,7 @@ class StudentBirthdayBackgroundService : Service() {
    */
   private fun attachFirestoreBirthdayTrigger(targetParentPhone: String, targetParentId: String) {
     try {
-      val firestore = FirebaseFirestore.getInstance()
+      val firestore = FirebaseFirestore.getInstance(getString(R.string.firestore_database_id))
       firestoreListener?.remove()
 
       firestoreListener = firestore.collection("students")

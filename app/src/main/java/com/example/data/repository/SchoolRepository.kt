@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.AppLanguage
 import com.example.data.model.ChildRegistrationData
@@ -23,7 +24,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.example.service.BirthdayNotificationHelper
 import com.example.service.BusGeofenceNotificationHelper
 import com.example.service.StudentBirthdayBackgroundService
-import com.example.data.model.SalemTransportLocations
+import com.example.data.model.TiruppurTransportLocations
 import com.example.data.model.VanStopCoordinate
 import com.example.data.local.CachedTripEvent
 import com.example.data.local.SchoolDatabase
@@ -35,26 +36,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-class SchoolRepository(private val context: Context) {
+class SchoolRepository(
+  private val context: Context,
+  val isDemoMode: Boolean = BuildConfig.IS_DEMO_MODE
+) {
 
   val databaseRegion: String = "asia-south1 (Mumbai / South India - Nearest Datacenter to Tiruppur, Tamil Nadu)"
   val databaseLatency: String = "< 25ms"
+  private val initializedSyncCollections = mutableSetOf<String>()
 
-  // Dynamic Bus Names collected from Driver Logins, Principal renames, and JMHSS Fleet
-  private val _allActiveBusNames = MutableStateFlow<List<String>>(
-    listOf(
-      "Van 01 - Palladam Route",
-      "Van 02 - Arulpuram Route",
-      "Van 03 - Veerapandi Route",
-      "Van 04 - Tiruppur Town Route",
-      "Van 05 - Kangeyam Road"
-    )
-  )
+  // Dynamic Bus Names collected from Driver Logins, Principal renames/additions, and Registered Fleet
+  private val _allActiveBusNames = MutableStateFlow<List<String>>(emptyList())
   val allActiveBusNames: StateFlow<List<String>> = _allActiveBusNames.asStateFlow()
 
   private val firestoreDb: FirebaseFirestore? by lazy {
@@ -73,7 +73,7 @@ class SchoolRepository(private val context: Context) {
   val database: SchoolDatabase = SchoolDatabase.getDatabase(context)
   val tripEventDao = database.tripEventDao()
 
-  // Offline Mode simulator state (or live device state)
+  // Offline Room queue state (monitored via NetworkConnectivityHelper)
   private val _isOfflineMode = MutableStateFlow<Boolean>(false)
   val isOfflineMode: StateFlow<Boolean> = _isOfflineMode.asStateFlow()
 
@@ -107,6 +107,7 @@ class SchoolRepository(private val context: Context) {
       _currentUser.value = updated
       _allUsers.value = _allUsers.value.map { if (it.id == user.id) updated else it }
     }
+    saveLocalState()
   }
 
   // Active user session (null when unauthenticated)
@@ -116,34 +117,35 @@ class SchoolRepository(private val context: Context) {
   fun signOut() {
     _currentUser.value = null
     addNotification("Signed out of school portal.")
+    saveLocalState()
   }
 
   // All registered users (for Principal management)
-  private val _allUsers = MutableStateFlow<List<UserProfile>>(createInitialUsers())
+  private val _allUsers = MutableStateFlow<List<UserProfile>>(emptyList())
   val allUsers: StateFlow<List<UserProfile>> = _allUsers.asStateFlow()
 
   // Students in school
-  private val _students = MutableStateFlow<List<Student>>(createInitialStudents())
+  private val _students = MutableStateFlow<List<Student>>(emptyList())
   val students: StateFlow<List<Student>> = _students.asStateFlow()
 
   // Attendance Records
-  private val _attendanceRecords = MutableStateFlow<List<AttendanceRecord>>(createInitialAttendance())
+  private val _attendanceRecords = MutableStateFlow<List<AttendanceRecord>>(emptyList())
   val attendanceRecords: StateFlow<List<AttendanceRecord>> = _attendanceRecords.asStateFlow()
 
   // Exam marks
-  private val _examMarks = MutableStateFlow<List<ExamMark>>(createInitialMarks())
+  private val _examMarks = MutableStateFlow<List<ExamMark>>(emptyList())
   val examMarks: StateFlow<List<ExamMark>> = _examMarks.asStateFlow()
 
   // Leave Applications
-  private val _leaves = MutableStateFlow<List<LeaveApplication>>(createInitialLeaves())
+  private val _leaves = MutableStateFlow<List<LeaveApplication>>(emptyList())
   val leaves: StateFlow<List<LeaveApplication>> = _leaves.asStateFlow()
 
   // Van Routes
-  private val _vanRoutes = MutableStateFlow<List<VanRoute>>(createInitialVanRoutes())
+  private val _vanRoutes = MutableStateFlow<List<VanRoute>>(emptyList())
   val vanRoutes: StateFlow<List<VanRoute>> = _vanRoutes.asStateFlow()
 
   // Notices & Circulars
-  private val _notices = MutableStateFlow<List<SchoolNotice>>(createInitialNotices())
+  private val _notices = MutableStateFlow<List<SchoolNotice>>(emptyList())
   val notices: StateFlow<List<SchoolNotice>> = _notices.asStateFlow()
 
   // Homework & Assignments
@@ -151,46 +153,70 @@ class SchoolRepository(private val context: Context) {
   val homework: StateFlow<List<com.example.data.model.HomeworkAssignment>> = _homework.asStateFlow()
 
   // Digital Progress Reports with Qualitative Feedback
-  private val _progressReports = MutableStateFlow<List<com.example.data.model.DigitalProgressReport>>(createInitialProgressReports())
+  private val _progressReports = MutableStateFlow<List<com.example.data.model.DigitalProgressReport>>(emptyList())
   val progressReports: StateFlow<List<com.example.data.model.DigitalProgressReport>> = _progressReports.asStateFlow()
 
   // Upcoming Exam Schedules
-  private val _examSchedules = MutableStateFlow<List<com.example.data.model.ExamScheduleItem>>(createInitialExamSchedules())
+  private val _examSchedules = MutableStateFlow<List<com.example.data.model.ExamScheduleItem>>(emptyList())
   val examSchedules: StateFlow<List<com.example.data.model.ExamScheduleItem>> = _examSchedules.asStateFlow()
 
   // Internal Messaging & Grade Announcements
-  private val _gradeAnnouncements = MutableStateFlow<List<com.example.data.model.GradeAnnouncement>>(createInitialGradeAnnouncements())
+  private val _gradeAnnouncements = MutableStateFlow<List<com.example.data.model.GradeAnnouncement>>(emptyList())
   val gradeAnnouncements: StateFlow<List<com.example.data.model.GradeAnnouncement>> = _gradeAnnouncements.asStateFlow()
 
   // School Staff & Teachers Contact Directory
-  private val _staffContacts = MutableStateFlow<List<com.example.data.model.StaffContact>>(createInitialStaffContacts())
+  private val _staffContacts = MutableStateFlow<List<com.example.data.model.StaffContact>>(emptyList())
   val staffContacts: StateFlow<List<com.example.data.model.StaffContact>> = _staffContacts.asStateFlow()
 
   // Alerts & Notifications list (for toast / in-app notification center)
   private val _notifications = MutableStateFlow<List<String>>(
-    listOf(
-      "Welcome to Jayanthi Matric Hr. Sec. School (Tirupur - 5).",
-      "School van Route #4 morning trip is ready."
-    )
+    listOf("Welcome to Jayanthi Matriculation Higher Secondary School (Tirupur - 5).")
   )
   val notifications: StateFlow<List<String>> = _notifications.asStateFlow()
 
   // Account Creation Audit Logs (Real Institution Registration Log)
-  private val _accountCreationLogs = MutableStateFlow<List<com.example.data.model.AccountCreationLog>>(createInitialAccountLogs())
+  private val _accountCreationLogs = MutableStateFlow<List<com.example.data.model.AccountCreationLog>>(emptyList())
   val accountCreationLogs: StateFlow<List<com.example.data.model.AccountCreationLog>> = _accountCreationLogs.asStateFlow()
 
   // Teacher Attendance Tracker (Total Teachers Present KPI)
-  private val _teacherAttendance = MutableStateFlow<Map<String, Boolean>>(createInitialTeacherAttendance())
+  private val _teacherAttendance = MutableStateFlow<Map<String, Boolean>>(emptyMap())
   val teacherAttendance: StateFlow<Map<String, Boolean>> = _teacherAttendance.asStateFlow()
+
+  // Automatic Data Backup Preferences & State
+  private val backupPrefs by lazy {
+    context.getSharedPreferences("jmhss_backup_prefs", Context.MODE_PRIVATE)
+  }
+  private val _autoBackupEnabled = MutableStateFlow(true)
+  val autoBackupEnabled: StateFlow<Boolean> = _autoBackupEnabled.asStateFlow()
+
+  private val _lastBackupTimestamp = MutableStateFlow("Just synced")
+  val lastBackupTimestamp: StateFlow<String> = _lastBackupTimestamp.asStateFlow()
+
+  private val _backupSnapshotCount = MutableStateFlow(1)
+  val backupSnapshotCount: StateFlow<Int> = _backupSnapshotCount.asStateFlow()
 
   fun toggleTeacherAttendance(teacherId: String) {
     val current = _teacherAttendance.value
     val currentStatus = current[teacherId] ?: true
     _teacherAttendance.value = current + (teacherId to !currentStatus)
     addNotification("Faculty attendance status updated.")
+    saveLocalState()
   }
 
   init {
+    try {
+      _autoBackupEnabled.value = backupPrefs.getBoolean("auto_backup_enabled", true)
+      _lastBackupTimestamp.value = backupPrefs.getString("last_backup_time", null)
+        ?: SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
+      _backupSnapshotCount.value = backupPrefs.getInt("backup_snapshot_count", 1)
+    } catch (_: Exception) {}
+
+    val restored = loadLocalState()
+    if (!restored && isDemoMode) {
+      seedDemoTiruppurData()
+      saveLocalState()
+    }
+
     BirthdayNotificationHelper.ensureNotificationChannel(context)
     BusGeofenceNotificationHelper.ensureNotificationChannel(context)
     setupFirestoreBirthdayTrigger()
@@ -201,6 +227,9 @@ class SchoolRepository(private val context: Context) {
       onNetworkAvailable = {
         if (!_isOfflineMode.value) {
           syncPendingOfflineEvents()
+          if (_autoBackupEnabled.value) {
+            performAutomaticBackup(manualTrigger = false, reason = "Auto-sync on reconnect")
+          }
         }
       },
       onNetworkLost = {
@@ -209,30 +238,130 @@ class SchoolRepository(private val context: Context) {
     )
   }
 
+  fun setAutoBackupEnabled(enabled: Boolean) {
+    _autoBackupEnabled.value = enabled
+    try {
+      backupPrefs.edit().putBoolean("auto_backup_enabled", enabled).apply()
+    } catch (_: Exception) {}
+    if (enabled) {
+      performAutomaticBackup(manualTrigger = false, reason = "Auto-backup enabled")
+    }
+  }
+
+  fun performAutomaticBackup(manualTrigger: Boolean = false, reason: String = "Auto Backup"): Boolean {
+    return try {
+      val nowStr = SimpleDateFormat("dd MMM yyyy, hh:mm:ss a", Locale.getDefault()).format(Date())
+      val nextCount = _backupSnapshotCount.value + 1
+      _lastBackupTimestamp.value = nowStr
+      _backupSnapshotCount.value = nextCount
+      backupPrefs.edit()
+        .putString("last_backup_time", nowStr)
+        .putInt("backup_snapshot_count", nextCount)
+        .apply()
+
+      val fullJson = serializeStateToJson()
+      try {
+        File(context.filesDir, backupSnapshotFileName).writeText(fullJson.toString())
+      } catch (_: Exception) {}
+
+      val snapshot = mapOf(
+        "timestamp" to System.currentTimeMillis(),
+        "formattedTime" to nowStr,
+        "reason" to reason,
+        "isDemoMode" to isDemoMode,
+        "studentsCount" to _students.value.size,
+        "attendanceCount" to _attendanceRecords.value.size,
+        "marksCount" to _examMarks.value.size,
+        "leavesCount" to _leaves.value.size,
+        "vanRoutesCount" to _vanRoutes.value.size,
+        "noticesCount" to _notices.value.size,
+        "region" to databaseRegion
+      )
+      try {
+        firestoreDb?.collection("school_backups")?.document("latest_snapshot")?.set(snapshot)
+      } catch (_: Exception) {}
+
+      if (manualTrigger) {
+        addNotification("☁️ Cloud & Local Auto-Backup completed at $nowStr (${_students.value.size} student records secured).")
+      }
+      true
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  fun restoreLatestBackup(): Boolean {
+    return try {
+      val backupFile = File(context.filesDir, backupSnapshotFileName)
+      if (!backupFile.exists()) {
+        addNotification("No local backup snapshot found yet. Tap 'Back Up Now' to create one.")
+        return false
+      }
+      val jsonText = backupFile.readText()
+      if (restoreStateFromJson(JSONObject(jsonText))) {
+        saveLocalState()
+        addNotification("♻️ Snapshot restored (${_students.value.size} students, ${_vanRoutes.value.size} vans, ${_attendanceRecords.value.size} attendance logs).")
+        true
+      } else {
+        false
+      }
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  fun sendEmergencyNotification(title: String, message: String) {
+    val sender = _currentUser.value
+    val senderName = sender?.name?.ifBlank { "Principal, JMHSS" } ?: "Principal, JMHSS"
+    val senderRole = sender?.userRole ?: UserRole.PRINCIPAL
+    val cleanTitle = title.trim().ifBlank { "Urgent School Alert" }
+    val cleanMessage = message.trim()
+    if (cleanMessage.isBlank()) return
+
+    publishNotice(
+      title = "🚨 EMERGENCY: $cleanTitle",
+      content = cleanMessage,
+      category = NoticeCategory.CIRCULAR,
+      targetAudience = "ALL",
+      targetClasses = listOf("All")
+    )
+    publishGradeAnnouncement(
+      title = "🚨 EMERGENCY: $cleanTitle",
+      message = cleanMessage,
+      targetGrade = "All",
+      targetSection = "All",
+      priority = com.example.data.model.MessagePriority.URGENT,
+      senderName = senderName,
+      senderRole = senderRole
+    )
+    addNotification("🚨 EMERGENCY BROADCAST SENT: $cleanTitle — $cleanMessage")
+    try {
+      com.example.service.JmhssFirebaseMessagingService.sendEmergencyPushNotification(
+        context = context,
+        title = cleanTitle,
+        message = cleanMessage,
+        senderName = senderName
+      )
+    } catch (_: Exception) {}
+    if (_autoBackupEnabled.value) {
+      performAutomaticBackup(manualTrigger = false, reason = "Emergency Notice")
+    }
+  }
+
+  fun computeMonthlyAttendancePercentage(studentId: String): Float {
+    val studentRecords = _attendanceRecords.value.filter { it.studentId == studentId }
+    if (studentRecords.isEmpty()) {
+      return _students.value.firstOrNull { it.id == studentId }?.attendanceRate ?: 0f
+    }
+    val recordedPresent = studentRecords.count {
+      it.attendanceStatus == AttendanceStatus.PRESENT || it.attendanceStatus == AttendanceStatus.LATE
+    }
+    return ((recordedPresent.toFloat() / studentRecords.size) * 1000f).toInt() / 10f
+  }
+
   fun addNotification(message: String) {
     val updated = listOf(message) + _notifications.value
     _notifications.value = updated.take(20)
-  }
-
-  // --- Role Switching for Evaluation & Testing ---
-  fun switchRole(role: UserRole) {
-    val user = _allUsers.value.firstOrNull { it.userRole == role }
-      ?: when (role) {
-        UserRole.PARENT -> createDefaultParentProfile()
-        UserRole.TEACHER -> createDefaultTeacherProfile()
-        UserRole.DRIVER -> createDefaultDriverProfile()
-        UserRole.PRINCIPAL -> createDefaultPrincipalProfile()
-        UserRole.MANAGEMENT -> createDefaultManagementProfile()
-        UserRole.CORRESPONDENT -> createDefaultCorrespondentProfile()
-      }
-    _currentUser.value = user
-    _currentLanguage.value = user.appLanguage
-    addNotification("Switched to role: ${role.displayName}")
-
-    if (role == UserRole.PARENT) {
-      StudentBirthdayBackgroundService.startService(context, user.phone, user.id)
-      checkAndSendBirthdayNotification(forceResend = false)
-    }
   }
 
   fun registerAccount(
@@ -276,99 +405,93 @@ class SchoolRepository(private val context: Context) {
     // If parent supplied children details or faculty/driver also registered as parent
     if ((requestedRole == UserRole.PARENT || isAlsoParent) && children.isNotEmpty()) {
       children.forEachIndexed { index, childData ->
-        val childAdmission = childData.admissionNo.ifBlank { "JMHSS-2024-${8000 + (100..999).random()}" }
+        val cleanAdm = childData.admissionNo.trim().ifBlank { "ADM-${System.currentTimeMillis().toString().takeLast(5)}-${index + 1}" }
+        val cleanVanName = childData.vanName.trim()
+        val matchedRoute = if (childData.usesSchoolVan && cleanVanName.isNotBlank()) {
+          _vanRoutes.value.firstOrNull {
+            it.id.equals(cleanVanName, ignoreCase = true) ||
+            it.busName.equals(cleanVanName, ignoreCase = true) ||
+            it.displayBusName.equals(cleanVanName, ignoreCase = true) ||
+            it.routeNumber.equals(cleanVanName, ignoreCase = true) ||
+            it.routeName.contains(cleanVanName, ignoreCase = true)
+          }
+        } else null
+
         val newStudent = Student(
-          id = "stud-reg-${newId.take(4)}-$index",
-          admissionNo = childAdmission,
-          name = childData.name.ifBlank { "Child ${index + 1}" },
-          grade = childData.grade.ifBlank { "10" },
-          section = childData.section.ifBlank { "A" },
-          dob = childData.dob.ifBlank { "2012-05-15" },
-          gender = childData.gender.ifBlank { "Male" },
+          id = "stud-reg-${newId.take(6)}-$index",
+          admissionNo = cleanAdm,
+          name = childData.name.trim().ifBlank { "Student ${index + 1}" },
+          grade = childData.grade.trim().ifBlank { "10" },
+          section = childData.section.trim().ifBlank { "A" },
+          dob = childData.dob.trim(),
+          gender = childData.gender.trim().ifBlank { "Male" },
           parentPhone = phone.trim(),
           parentName = name.trim(),
-          vanRouteId = if (childData.usesSchoolVan) (if (childData.vanName.isNotBlank()) childData.vanName else if (childData.vanStop.isNotBlank()) "route-4" else "Van 01") else "",
-          vanStop = if (childData.usesSchoolVan) (if (childData.vanStop.isNotBlank()) childData.vanStop else if (childData.vanName.isNotBlank()) childData.vanName else "School Van") else "",
-          rollNo = 10 + index,
-          isPresentToday = true,
-          attendanceRate = 96.0f
+          vanRouteId = if (childData.usesSchoolVan) (matchedRoute?.id ?: cleanVanName) else "",
+          vanStop = if (childData.usesSchoolVan) childData.vanStop.trim() else "",
+          rollNo = _students.value.size + index + 1,
+          isPresentToday = false,
+          attendanceRate = 0f,
+          usesSchoolVan = childData.usesSchoolVan,
+          vanName = if (childData.usesSchoolVan) cleanVanName else ""
         )
         registeredStudentIds.add(newStudent.id)
         _students.value = _students.value + newStudent
+        try {
+          firestoreDb?.collection("students")?.document(newStudent.id)?.set(newStudent)
+        } catch (_: Exception) {}
 
-        val todayDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        val initialAtt = AttendanceRecord(
-          id = "att-${newStudent.id}-$todayDate",
-          studentId = newStudent.id,
-          studentName = newStudent.name,
-          grade = newStudent.grade,
-          section = newStudent.section,
-          date = todayDate,
-          status = AttendanceStatus.PRESENT.name
-        )
-        _attendanceRecords.value = _attendanceRecords.value + initialAtt
-
-        val initialMark = ExamMark(
-          id = "mark-${newStudent.id}-term",
-          studentId = newStudent.id,
-          studentName = newStudent.name,
-          grade = newStudent.grade,
-          section = newStudent.section,
-          examName = "Term Assessment",
-          subjectMarks = mapOf(
-            "Tamil" to 92,
-            "English" to 90,
-            "Mathematics" to 95,
-            "Science" to 91,
-            "Social Studies" to 93
-          ),
-          totalMarks = 461,
-          maxMarks = 500,
-          percentage = 92.2f,
-          gradeLetter = "A+"
-        )
-        _examMarks.value = _examMarks.value + initialMark
+        if (childData.usesSchoolVan && cleanVanName.isNotBlank()) {
+          val currentBuses = _allActiveBusNames.value.toMutableList()
+          if (!currentBuses.any { it.equals(cleanVanName, ignoreCase = true) }) {
+            currentBuses.add(0, cleanVanName)
+            _allActiveBusNames.value = currentBuses
+          }
+        }
       }
       checkAndSendBirthdayNotification(studentId = null, forceResend = false)
     }
 
     // If driver supplied van name or number during registration
-    var driverRouteId = "route-4"
+    var driverRouteId = ""
     if (requestedRole == UserRole.DRIVER && driverVanDetails.isNotBlank()) {
       driverRouteId = "route-driver-${newId.take(6)}"
+      val cleanDriverBus = driverVanDetails.trim()
       val customRoute = VanRoute(
         id = driverRouteId,
-        routeNumber = driverVanDetails.take(15),
-        routeName = "$driverVanDetails - Palladam Road Route",
+        routeNumber = cleanDriverBus.take(15),
+        routeName = cleanDriverBus,
+        busName = cleanDriverBus,
         driverId = newId,
         driverName = name.trim(),
         driverPhone = phone.trim(),
-        vehicleNumber = if (driverVanDetails.contains("TN", ignoreCase = true)) driverVanDetails else "TN 39 AY 5489",
+        vehicleNumber = cleanDriverBus,
         isActive = false,
+        currentLat = 11.0545,
+        currentLng = 77.3482,
         speedKmh = 0,
-        nextStop = "Jayanthi Gardens Depot / Ready",
-        stops = listOf("Jayanthi Gardens", "Arulpuram", "Palladam Road", "JMHSS Campus"),
+        nextStop = "JMHSS Campus Depot",
+        stops = listOf("Jayanthi Gardens", "Arulpuram Bus Stop", "Palladam Road Junction", "JMHSS Campus"),
         studentsOnBoard = emptyList(),
         currentStopIndex = 0,
         isArrivedAtSchool = false
       )
       _vanRoutes.value = _vanRoutes.value + customRoute
+      syncBusLocationToFirestore(customRoute)
     }
 
     val linkedIds = if (requestedRole == UserRole.PARENT || isAlsoParent) {
       if (registeredStudentIds.isNotEmpty()) {
         registeredStudentIds
-      } else {
+      } else if (admissionNo.isNotBlank()) {
         _students.value.filter { it.admissionNo.equals(admissionNo.trim(), ignoreCase = true) }.map { it.id }
-          .ifEmpty { if (requestedRole == UserRole.PARENT) listOf("stud-1") else emptyList() }
-      }
+      } else emptyList()
     } else emptyList()
 
     val combinedClasses = mutableListOf<String>()
     if (classTeacherFor.isNotBlank()) combinedClasses.add(classTeacherFor)
     if (assignedClass.isNotBlank() && !combinedClasses.contains(assignedClass)) combinedClasses.add(assignedClass)
     subjectClasses.forEach { if (!combinedClasses.contains(it)) combinedClasses.add(it) }
-    if (combinedClasses.isEmpty()) combinedClasses.add("10-A")
 
     val newProfile = UserProfile(
       id = newId,
@@ -383,7 +506,7 @@ class SchoolRepository(private val context: Context) {
       assignedClasses = combinedClasses,
       assignedRouteId = if (requestedRole == UserRole.DRIVER) driverRouteId else "",
       usesSchoolVan = usesSchoolVan,
-      vanName = if (requestedRole == UserRole.DRIVER) driverVanDetails else vanName,
+      vanName = if (requestedRole == UserRole.DRIVER) driverVanDetails.trim() else vanName.trim(),
       language = language.code,
       classTeacherFor = classTeacherFor.trim(),
       subjectSpecialization = subjectSpecialization.trim(),
@@ -401,16 +524,18 @@ class SchoolRepository(private val context: Context) {
     )
 
     if (requestedRole == UserRole.TEACHER) {
-      updateStaffContactsFromTeacher(newProfile)
-    }
-
-    if (requestedRole == UserRole.DRIVER && driverVanDetails.isNotBlank()) {
-      recordDriverLoginBusName(newProfile.id, driverVanDetails)
+      _teacherAttendance.value = _teacherAttendance.value + (newId to true)
     }
 
     _currentLanguage.value = language
     _allUsers.value = _allUsers.value + newProfile
     _currentUser.value = newProfile
+
+    rebuildStaffContacts(persistToCloud = true)
+
+    if (requestedRole == UserRole.DRIVER && driverVanDetails.isNotBlank()) {
+      recordDriverLoginBusName(newProfile.id, driverVanDetails)
+    }
 
     // Check user birthday on registration
     if (newProfile.isBirthdayToday()) {
@@ -429,11 +554,11 @@ class SchoolRepository(private val context: Context) {
       admissionNo = admissionNo.trim(),
       details = when (requestedRole) {
         UserRole.PARENT -> "Parent account • ${children.size} child(ren) registered (${children.joinToString { "${it.name} (${it.grade}-${it.section})" }})"
-        UserRole.TEACHER -> "Teacher account • Class Teacher: ${if (classTeacherFor.isNotBlank()) classTeacherFor else "None"}, Subj: $subjectSpecialization"
-        UserRole.DRIVER -> "Transport fleet account • Van: $driverVanDetails"
-        UserRole.PRINCIPAL -> "Institutional Head Account (Principal Dr. A. Senthil Kumar)"
-        UserRole.CORRESPONDENT -> "School Correspondent & Management Trustee (Thiru. S. Jayanthi Chettiar)"
-        UserRole.MANAGEMENT -> "School Administrative Office Staff"
+        UserRole.TEACHER -> "Teacher account • Class Teacher: ${classTeacherFor.ifBlank { "None" }}, Subj: ${subjectSpecialization.ifBlank { "Configured per class" }}"
+        UserRole.DRIVER -> "Transport fleet account • Van: ${driverVanDetails.trim()}"
+        UserRole.PRINCIPAL -> "Institutional Head Account (${name.trim()})"
+        UserRole.CORRESPONDENT -> "School Correspondent & Trustee (${name.trim()})"
+        UserRole.MANAGEMENT -> "School Administrative Office Staff (${name.trim()})"
       },
       status = if (isAutoApproved) "APPROVED (Institutional Head)" else "PENDING_APPROVAL"
     )
@@ -448,6 +573,7 @@ class SchoolRepository(private val context: Context) {
     } catch (e: Exception) {
       Log.e("SchoolRepository", "Firestore write error: ${e.message}")
     }
+    saveLocalState()
     return true
   }
 
@@ -473,22 +599,31 @@ class SchoolRepository(private val context: Context) {
     }
 
     if (matched != null) {
+      _currentUser.value = matched
+      _currentLanguage.value = matched.appLanguage
       // If driver logged in with a bus name, record it into active bus names and update profile/van route
       if (role == UserRole.DRIVER && enteredBusName.isNotBlank()) {
         recordDriverLoginBusName(matched.id, enteredBusName)
       }
-      _currentUser.value = matched
-      _currentLanguage.value = matched.appLanguage
       addNotification("Logged in as ${matched.name} (${matched.userRole.displayName})")
       if (role == UserRole.PARENT) {
         StudentBirthdayBackgroundService.startService(context, matched.phone, matched.id)
         checkAndSendBirthdayNotification(forceResend = false)
       }
+      saveLocalState()
       return true
     }
 
     addNotification("Authentication failed: No registered ${role.displayName} account found matching '$clean'. Please check credentials or register in New Registration.")
     return false
+  }
+
+  fun updateDriverBusName(driverId: String, newBusName: String): Boolean {
+    val cleanName = newBusName.trim()
+    if (cleanName.isBlank()) return false
+    recordDriverLoginBusName(driverId, cleanName)
+    addNotification("Driver updated assigned Bus Name to '$cleanName' (synced to Parent Quick Select).")
+    return true
   }
 
   /**
@@ -499,28 +634,121 @@ class SchoolRepository(private val context: Context) {
     val cleanName = busName.trim()
     if (cleanName.isBlank()) return
 
-    // Update active bus names list (deduplicated)
     val currentBuses = _allActiveBusNames.value.toMutableList()
     if (!currentBuses.any { it.equals(cleanName, ignoreCase = true) }) {
       currentBuses.add(0, cleanName)
       _allActiveBusNames.value = currentBuses
     }
 
-    // Update driver's user profile with the entered bus name
+    val driverProfile = _allUsers.value.firstOrNull { it.id == driverId }
+    var matchedAnyRoute = false
+    var targetRouteId = driverProfile?.assignedRouteId.orEmpty()
+
+    _vanRoutes.value = _vanRoutes.value.map { route ->
+      if (route.driverId == driverId ||
+        (targetRouteId.isNotBlank() && route.id == targetRouteId) ||
+        route.busName.equals(cleanName, ignoreCase = true) ||
+        route.vehicleNumber.equals(cleanName, ignoreCase = true)
+      ) {
+        matchedAnyRoute = true
+        targetRouteId = route.id
+        val updated = route.copy(
+          busName = cleanName,
+          routeName = cleanName,
+          driverId = driverId,
+          driverName = driverProfile?.name ?: route.driverName,
+          driverPhone = driverProfile?.phone ?: route.driverPhone
+        )
+        syncBusLocationToFirestore(updated)
+        updated
+      } else route
+    }
+
+    if (!matchedAnyRoute) {
+      val newRouteId = "route-driver-${driverId.take(6)}"
+      targetRouteId = newRouteId
+      val newRoute = VanRoute(
+        id = newRouteId,
+        routeNumber = cleanName.take(15),
+        routeName = cleanName,
+        busName = cleanName,
+        driverId = driverId,
+        driverName = driverProfile?.name ?: "Driver",
+        driverPhone = driverProfile?.phone ?: "",
+        vehicleNumber = cleanName,
+        isActive = false,
+        currentLat = 11.0545,
+        currentLng = 77.3482,
+        speedKmh = 0,
+        nextStop = "JMHSS Campus Depot",
+        stops = listOf("Jayanthi Gardens", "Arulpuram Bus Stop", "Palladam Road Junction", "JMHSS Campus"),
+        studentsOnBoard = emptyList(),
+        currentStopIndex = 0,
+        isArrivedAtSchool = false
+      )
+      _vanRoutes.value = _vanRoutes.value + newRoute
+      syncBusLocationToFirestore(newRoute)
+    }
+
     _allUsers.value = _allUsers.value.map { user ->
       if (user.id == driverId) {
-        val u = user.copy(vanName = cleanName)
+        val u = user.copy(vanName = cleanName, assignedRouteId = targetRouteId)
         if (_currentUser.value?.id == driverId) _currentUser.value = u
+        try { firestoreDb?.collection("users")?.document(u.id)?.set(u) } catch (_: Exception) {}
         u
       } else user
     }
 
-    // Also update any matching van route
-    _vanRoutes.value = _vanRoutes.value.map { route ->
-      if (route.driverId == driverId || route.vehicleNumber.contains(cleanName, ignoreCase = true)) {
-        route.copy(busName = cleanName, routeName = "$cleanName Route")
-      } else route
+    _students.value = _students.value.map { student ->
+      if (student.usesSchoolVan && (student.vanName.equals(cleanName, ignoreCase = true) || student.vanRouteId.equals(cleanName, ignoreCase = true))) {
+        val updatedStudent = student.copy(vanRouteId = targetRouteId, vanName = cleanName)
+        try { firestoreDb?.collection("students")?.document(updatedStudent.id)?.set(updatedStudent) } catch (_: Exception) {}
+        updatedStudent
+      } else student
     }
+    saveLocalState()
+  }
+
+  fun addVanRoute(
+    busName: String,
+    vehicleNumber: String,
+    driverName: String = "",
+    driverPhone: String = "",
+    stops: List<String> = emptyList()
+  ): VanRoute? {
+    val cleanBus = busName.trim()
+    if (cleanBus.isBlank()) return null
+    val routeId = "route-${UUID.randomUUID().toString().take(8)}"
+    val finalStops = if (stops.isNotEmpty()) stops else listOf("JMHSS Campus")
+    val newRoute = VanRoute(
+      id = routeId,
+      routeNumber = cleanBus.take(15),
+      routeName = cleanBus,
+      busName = cleanBus,
+      driverId = "",
+      driverName = driverName.trim().ifBlank { "Assigned Driver" },
+      driverPhone = driverPhone.trim(),
+      vehicleNumber = vehicleNumber.trim().ifBlank { cleanBus },
+      isActive = false,
+      currentLat = 11.0545,
+      currentLng = 77.3482,
+      speedKmh = 0,
+      nextStop = finalStops.firstOrNull() ?: "JMHSS Campus",
+      stops = finalStops,
+      studentsOnBoard = emptyList(),
+      currentStopIndex = 0,
+      isArrivedAtSchool = false
+    )
+    _vanRoutes.value = _vanRoutes.value + newRoute
+    val currentBuses = _allActiveBusNames.value.toMutableList()
+    if (!currentBuses.any { it.equals(cleanBus, ignoreCase = true) }) {
+      currentBuses.add(0, cleanBus)
+      _allActiveBusNames.value = currentBuses
+    }
+    syncBusLocationToFirestore(newRoute)
+    addNotification("Added school van '$cleanBus' to live fleet.")
+    saveLocalState()
+    return newRoute
   }
 
   /**
@@ -530,23 +758,43 @@ class SchoolRepository(private val context: Context) {
     val clean = newBusName.trim()
     if (clean.isBlank()) return false
 
-    var updatedSuccessfully = false
+    var updatedRoute: VanRoute? = null
     _vanRoutes.value = _vanRoutes.value.map { route ->
       if (route.id == routeId) {
-        updatedSuccessfully = true
-        route.copy(busName = clean, routeName = "$clean Route")
+        val next = route.copy(busName = clean, routeName = clean)
+        updatedRoute = next
+        next
       } else route
     }
 
-    if (updatedSuccessfully) {
-      val currentBuses = _allActiveBusNames.value.toMutableList()
-      if (!currentBuses.any { it.equals(clean, ignoreCase = true) }) {
-        currentBuses.add(0, clean)
-        _allActiveBusNames.value = currentBuses
-      }
-      addNotification("Principal updated Bus Name to '$clean'.")
+    val targetRoute = updatedRoute ?: return false
+    val currentBuses = _allActiveBusNames.value.toMutableList()
+    if (!currentBuses.any { it.equals(clean, ignoreCase = true) }) {
+      currentBuses.add(0, clean)
+      _allActiveBusNames.value = currentBuses
     }
-    return updatedSuccessfully
+
+    // Propagate renamed bus name to assigned driver profile and enrolled students
+    _allUsers.value = _allUsers.value.map { user ->
+      if (user.id == targetRoute.driverId || user.assignedRouteId == routeId) {
+        val u = user.copy(vanName = clean)
+        if (_currentUser.value?.id == user.id) _currentUser.value = u
+        try { firestoreDb?.collection("users")?.document(u.id)?.set(u) } catch (_: Exception) {}
+        u
+      } else user
+    }
+    _students.value = _students.value.map { student ->
+      if (student.vanRouteId == routeId && student.usesSchoolVan) {
+        val s = student.copy(vanName = clean)
+        try { firestoreDb?.collection("students")?.document(s.id)?.set(s) } catch (_: Exception) {}
+        s
+      } else student
+    }
+
+    syncBusLocationToFirestore(targetRoute)
+    addNotification("Principal updated Bus Name to '$clean'.")
+    saveLocalState()
+    return true
   }
 
   /**
@@ -554,63 +802,45 @@ class SchoolRepository(private val context: Context) {
    */
   fun updateStudentTransport(studentId: String, usesVan: Boolean, newVanName: String, newStop: String): Boolean {
     var found = false
+    val cleanVan = newVanName.trim()
+    val cleanStop = newStop.trim()
     _students.value = _students.value.map { student ->
-      if (student.id == studentId) {
+      if (student.id == studentId || student.admissionNo == studentId) {
         found = true
-        val matchedRoute = if (usesVan) {
-          _vanRoutes.value.firstOrNull { it.busName.equals(newVanName, ignoreCase = true) || it.routeName.contains(newVanName, ignoreCase = true) }
+        val matchedRoute = if (usesVan && cleanVan.isNotBlank()) {
+          _vanRoutes.value.firstOrNull {
+            it.id.equals(cleanVan, ignoreCase = true) ||
+            it.busName.equals(cleanVan, ignoreCase = true) ||
+            it.displayBusName.equals(cleanVan, ignoreCase = true) ||
+            it.routeNumber.equals(cleanVan, ignoreCase = true) ||
+            it.routeName.contains(cleanVan, ignoreCase = true)
+          }
         } else null
-        student.copy(
+        val updated = student.copy(
           usesSchoolVan = usesVan,
-          vanRouteId = if (usesVan) (matchedRoute?.id ?: student.vanRouteId.ifBlank { "route-1" }) else "",
-          vanName = if (usesVan) newVanName.trim() else "",
-          vanStop = if (usesVan) newStop.trim() else ""
+          vanRouteId = if (usesVan) (matchedRoute?.id ?: cleanVan) else "",
+          vanName = if (usesVan) cleanVan else "",
+          vanStop = if (usesVan) cleanStop.ifBlank { student.vanStop } else ""
         )
+        try {
+          firestoreDb?.collection("students")?.document(student.id)?.set(updated)
+        } catch (_: Exception) {}
+        updated
       } else student
     }
 
     if (found) {
-      if (usesVan && newVanName.isNotBlank()) {
+      if (usesVan && cleanVan.isNotBlank()) {
         val currentBuses = _allActiveBusNames.value.toMutableList()
-        if (!currentBuses.any { it.equals(newVanName.trim(), ignoreCase = true) }) {
-          currentBuses.add(0, newVanName.trim())
+        if (!currentBuses.any { it.equals(cleanVan, ignoreCase = true) }) {
+          currentBuses.add(0, cleanVan)
           _allActiveBusNames.value = currentBuses
         }
       }
       addNotification("Transport details updated for student.")
+      saveLocalState()
     }
     return found
-  }
-
-  /**
-   * Updates staff contact directory with teacher profile and multi-subject classes.
-   */
-  fun updateStaffContactsFromTeacher(teacher: UserProfile) {
-    val currentStaff = _staffContacts.value.toMutableList()
-    val subjectSummary = if (teacher.classSubjectsMap.isNotEmpty()) {
-      teacher.classSubjectsMap.entries.joinToString("; ") { "Class ${it.key}: ${it.value}" }
-    } else {
-      teacher.subjectSpecialization
-    }
-    val existingIdx = currentStaff.indexOfFirst { it.name.equals(teacher.name, ignoreCase = true) }
-    val newEntry = com.example.data.model.StaffContact(
-      id = teacher.id.ifBlank { "teacher-${System.currentTimeMillis()}" },
-      name = teacher.name,
-      designation = if (teacher.classTeacherFor.isNotBlank()) "Class Teacher (${teacher.classTeacherFor}) & Faculty" else "Subject Faculty",
-      role = UserRole.TEACHER,
-      phone = teacher.phone,
-      email = teacher.email,
-      assignedClass = teacher.classTeacherFor.ifBlank { teacher.assignedClasses.firstOrNull() ?: "" },
-      subjects = subjectSummary,
-      availableTime = "08:30 AM - 04:30 PM",
-      isPrimaryClassTeacher = teacher.classTeacherFor.isNotBlank()
-    )
-    if (existingIdx >= 0) {
-      currentStaff[existingIdx] = newEntry
-    } else {
-      currentStaff.add(newEntry)
-    }
-    _staffContacts.value = currentStaff
   }
 
   // --- Principal Management Functions ---
@@ -624,10 +854,15 @@ class SchoolRepository(private val context: Context) {
         if (_currentUser.value?.id == userId) {
           _currentUser.value = updated
         }
+        try {
+          firestoreDb?.collection("users")?.document(userId)?.set(updated)
+        } catch (_: Exception) {}
         updated
       } else user
     }
+    rebuildStaffContacts(persistToCloud = true)
     addNotification("Account approval granted.")
+    saveLocalState()
   }
 
   fun rejectRegistration(userId: String) {
@@ -637,10 +872,14 @@ class SchoolRepository(private val context: Context) {
         if (_currentUser.value?.id == userId) {
           _currentUser.value = updated
         }
+        try {
+          firestoreDb?.collection("users")?.document(userId)?.set(updated)
+        } catch (_: Exception) {}
         updated
       } else user
     }
     addNotification("Account registration declined.")
+    saveLocalState()
   }
 
   // Allow Principal to change any user's role and assignments
@@ -679,7 +918,9 @@ class SchoolRepository(private val context: Context) {
         updated
       } else user
     }
+    rebuildStaffContacts(persistToCloud = true)
     addNotification("Role updated to ${newRole.displayName} by Principal.")
+    saveLocalState()
   }
 
   // --- Digital Progress Reports (Teacher generation & Parent viewing) ---
@@ -691,6 +932,7 @@ class SchoolRepository(private val context: Context) {
     } catch (e: Exception) {
       Log.e("SchoolRepository", "Error writing progress report to Firestore: ${e.message}")
     }
+    saveLocalState()
   }
 
   // --- Internal Messaging & Grade Level Announcements ---
@@ -703,9 +945,9 @@ class SchoolRepository(private val context: Context) {
     senderName: String = "",
     senderRole: com.example.data.model.UserRole? = null
   ) {
-    val sender = _currentUser.value ?: createDefaultTeacherProfile()
-    val finalSenderName = if (senderName.isNotBlank()) senderName else sender.name
-    val finalSenderRole = senderRole?.name ?: sender.userRole.name
+    val sender = _currentUser.value
+    val finalSenderName = if (senderName.isNotBlank()) senderName else (sender?.name ?: "JMHSS Faculty")
+    val finalSenderRole = senderRole?.name ?: (sender?.userRole?.name ?: UserRole.TEACHER.name)
     val id = "ann-${System.currentTimeMillis()}"
     val announcement = com.example.data.model.GradeAnnouncement(
       id = id,
@@ -713,7 +955,7 @@ class SchoolRepository(private val context: Context) {
       message = message.trim(),
       senderName = finalSenderName,
       senderRole = finalSenderRole,
-      senderId = sender.id,
+      senderId = sender?.id ?: "",
       targetGrade = targetGrade,
       targetSection = targetSection,
       priority = priority.name,
@@ -726,6 +968,7 @@ class SchoolRepository(private val context: Context) {
     } catch (e: Exception) {
       Log.e("SchoolRepository", "Error saving grade announcement in Firestore: ${e.message}")
     }
+    saveLocalState()
   }
 
   // --- Exam Schedules ---
@@ -737,6 +980,7 @@ class SchoolRepository(private val context: Context) {
     } catch (e: Exception) {
       Log.e("SchoolRepository", "Error saving exam schedule in Firestore: ${e.message}")
     }
+    saveLocalState()
   }
 
   // --- Leave Application Lifecycle ---
@@ -746,15 +990,15 @@ class SchoolRepository(private val context: Context) {
     endDate: String,
     reason: String
   ) {
-    val parent = _currentUser.value ?: createDefaultParentProfile()
+    val parent = _currentUser.value
     val newLeave = LeaveApplication(
       id = "leave-${System.currentTimeMillis()}",
       studentId = student.id,
       studentName = student.name,
       grade = student.grade,
       section = student.section,
-      parentId = parent.id,
-      parentName = parent.name,
+      parentId = parent?.id ?: "",
+      parentName = parent?.name ?: student.parentName.ifBlank { "Parent" },
       startDate = startDate,
       endDate = endDate,
       reason = reason,
@@ -768,6 +1012,7 @@ class SchoolRepository(private val context: Context) {
     try {
       firestoreDb?.collection("leaves")?.document(newLeave.id)?.set(newLeave)
     } catch (_: Exception) {}
+    saveLocalState()
   }
 
   fun teacherReviewLeave(leaveId: String, approved: Boolean, remarks: String) {
@@ -789,6 +1034,7 @@ class SchoolRepository(private val context: Context) {
       if (approved) "Leave verified by Teacher. Escalated to Principal."
       else "Leave application declined by Teacher."
     )
+    saveLocalState()
   }
 
   fun principalSanctionLeave(leaveId: String, approved: Boolean, remarks: String) {
@@ -810,6 +1056,7 @@ class SchoolRepository(private val context: Context) {
       if (approved) "Leave officially sanctioned by Principal."
       else "Leave application declined by Principal."
     )
+    saveLocalState()
   }
 
   // --- Attendance Management ---
@@ -836,14 +1083,34 @@ class SchoolRepository(private val context: Context) {
       firestoreDb?.collection("attendance")?.document(record.id)?.set(record)
     } catch (_: Exception) {}
 
-    // Update student's today status
+    val updatedMonthlyPct = computeMonthlyAttendancePercentage(studentId)
+
+    // Update student's today status & monthly attendance rate
     _students.value = _students.value.map {
       if (it.id == studentId) {
-        it.copy(isPresentToday = (newStatus == AttendanceStatus.PRESENT || newStatus == AttendanceStatus.LATE))
+        it.copy(
+          isPresentToday = (newStatus == AttendanceStatus.PRESENT || newStatus == AttendanceStatus.LATE),
+          attendanceRate = updatedMonthlyPct
+        )
       } else it
     }
 
-    addNotification("Attendance updated: ${student.name} is ${newStatus.name}")
+    // Dispatch Parent Push Notification immediately when attendance is marked
+    try {
+      com.example.service.JmhssFirebaseMessagingService.sendAttendancePushNotification(
+        context = context,
+        studentName = student.name,
+        classSection = student.classSection,
+        status = newStatus,
+        reason = reason
+      )
+    } catch (_: Exception) {}
+
+    addNotification("📲 Parent Notified: ${student.name} (${student.classSection}) marked ${newStatus.name} • Monthly: ${updatedMonthlyPct}%")
+    if (_autoBackupEnabled.value) {
+      performAutomaticBackup(manualTrigger = false, reason = "Attendance Update")
+    }
+    saveLocalState()
   }
 
   // --- Exam Marks Entry ---
@@ -880,7 +1147,14 @@ class SchoolRepository(private val context: Context) {
     )
 
     _examMarks.value = _examMarks.value.filterNot { it.id == mark.id } + mark
+    try {
+      firestoreDb?.collection("exam_marks")?.document(mark.id)?.set(mark)
+    } catch (_: Exception) {}
     addNotification("Marks published for ${student.name} ($examName: $total/$max)")
+    if (_autoBackupEnabled.value) {
+      performAutomaticBackup(manualTrigger = false, reason = "Exam Marks Entry")
+    }
+    saveLocalState()
   }
 
   // --- Driver Transport Trip Lifecycle, Room Local Caching & Geofence Telemetry ---
@@ -891,8 +1165,8 @@ class SchoolRepository(private val context: Context) {
 
     _vanRoutes.value = _vanRoutes.value.map { route ->
       if (route.id == routeId) {
-        val firstStopName = route.stops.firstOrNull() ?: "Salem Old Bus Stand"
-        val (firstLat, firstLng) = SalemTransportLocations.getCoordinatesForStop(firstStopName)
+        val firstStopName = route.stops.firstOrNull() ?: "Jayanthi Gardens"
+        val (firstLat, firstLng) = TiruppurTransportLocations.getCoordinatesForStop(firstStopName)
         val updated = route.copy(
           isActive = true,
           isArrivedAtSchool = false,
@@ -942,12 +1216,13 @@ class SchoolRepository(private val context: Context) {
     val isOnline = isDeviceOnline()
     _vanRoutes.value = _vanRoutes.value.map { route ->
       if (route.id == routeId) {
-        val next = route.stops.getOrNull(stopIndex + 1) ?: "JMHSS Campus"
+        val effectiveStopIndex = if (stopIndex >= 0) stopIndex else route.currentStopIndex
+        val next = if (stopIndex >= 0) (route.stops.getOrNull(stopIndex + 1) ?: "JMHSS Campus") else route.nextStop
         val updated = route.copy(
           currentLat = lat,
           currentLng = lng,
           speedKmh = speed,
-          currentStopIndex = stopIndex,
+          currentStopIndex = effectiveStopIndex,
           nextStop = next,
           lastUpdated = System.currentTimeMillis()
         )
@@ -969,7 +1244,7 @@ class SchoolRepository(private val context: Context) {
         if (nextIdx >= route.stops.size - 1) {
           // Reached school campus!
           val campusStop = route.stops.lastOrNull() ?: "JMHSS Campus"
-          val (campusLat, campusLng) = SalemTransportLocations.getCoordinatesForStop(campusStop)
+          val (campusLat, campusLng) = TiruppurTransportLocations.getCoordinatesForStop(campusStop)
           val updated = route.copy(
             currentStopIndex = route.stops.size - 1,
             currentLat = campusLat,
@@ -1003,14 +1278,14 @@ class SchoolRepository(private val context: Context) {
 
           if (isOnline) {
             syncBusLocationToFirestore(updated)
-            addNotification("ALERT: Van #4 has safely arrived at JMHSS Campus!")
+            addNotification("ALERT: ${updated.displayBusName} has safely arrived at JMHSS Campus!")
           } else {
             addNotification("📶 Offline: Campus arrival cached locally in Room database. Will sync when back online.")
           }
           updated
         } else {
           val reachedStop = route.stops[nextIdx]
-          val (stopLat, stopLng) = SalemTransportLocations.getCoordinatesForStop(reachedStop)
+          val (stopLat, stopLng) = TiruppurTransportLocations.getCoordinatesForStop(reachedStop)
           val next = route.stops.getOrNull(nextIdx + 1) ?: "JMHSS Campus"
           val updated = route.copy(
             currentStopIndex = nextIdx,
@@ -1044,7 +1319,7 @@ class SchoolRepository(private val context: Context) {
           if (isOnline) {
             syncBusLocationToFirestore(updated)
             checkAndDispatchGeofenceAlert(updated, forceResend = false)
-            addNotification("Van #4 reached stop: $reachedStop")
+            addNotification("${updated.displayBusName} reached stop: $reachedStop")
           } else {
             addNotification("📶 Offline: Reached stop '$reachedStop' cached in Room database.")
           }
@@ -1188,7 +1463,7 @@ class SchoolRepository(private val context: Context) {
     }
 
     for (student in relevantStudents) {
-      val (stopLat, stopLng) = SalemTransportLocations.getCoordinatesForStop(student.vanStop)
+      val (stopLat, stopLng) = TiruppurTransportLocations.getCoordinatesForStop(student.vanStop)
       val distance = BusGeofenceNotificationHelper.calculateDistanceMeters(
         lat1 = busLat,
         lon1 = busLng,
@@ -1219,65 +1494,13 @@ class SchoolRepository(private val context: Context) {
     return alertSent
   }
 
-  /**
-   * Direct manual test trigger: Sends immediate geofence push notification to parent device.
-   */
-  fun triggerGeofenceTestPush(routeId: String, studentId: String): Boolean {
-    val route = _vanRoutes.value.firstOrNull { it.id == routeId } ?: return false
-    val student = _students.value.firstOrNull { it.id == studentId } ?: return false
-    val (stopLat, stopLng) = SalemTransportLocations.getCoordinatesForStop(student.vanStop)
-    val distance = BusGeofenceNotificationHelper.calculateDistanceMeters(route.currentLat, route.currentLng, stopLat, stopLng)
-    val effectiveDist = if (distance > 500f) 380f else distance
-
-    val sent = BusGeofenceNotificationHelper.sendBusGeofencePushNotification(
-      context = context,
-      routeNumber = route.routeNumber,
-      vehicleNumber = route.vehicleNumber,
-      stopName = student.vanStop,
-      studentName = student.name,
-      distanceMeters = effectiveDist,
-      tripId = route.tripId,
-      studentId = student.id,
-      forceResend = true
-    )
-    if (sent) {
-      addNotification("🔔 Test Geofence Push Sent: ${route.routeNumber} is ~${effectiveDist.toInt()}m from ${student.vanStop} for ${student.name}!")
-    }
-    return sent
-  }
-
-  /**
-   * Simulates the bus approaching the student's designated stop (~380 meters away)
-   * to immediately test the geofence perimeter detection and trigger push notification.
-   */
-  fun simulateBusApproachingStop(routeId: String, stopName: String) {
-    val (stopLat, stopLng) = SalemTransportLocations.getCoordinatesForStop(stopName)
-    // Position bus ~380m from stop (well within 500m radius)
-    val approachLat = stopLat + 0.0024
-    val approachLng = stopLng + 0.0016
-
-    _vanRoutes.value = _vanRoutes.value.map { route ->
-      if (route.id == routeId) {
-        val updated = route.copy(
-          isActive = true,
-          currentLat = approachLat,
-          currentLng = approachLng,
-          speedKmh = 26,
-          nextStop = stopName,
-          lastUpdated = System.currentTimeMillis()
-        )
-        syncBusLocationToFirestore(updated)
-        checkAndDispatchGeofenceAlert(updated, forceResend = true)
-        updated
-      } else route
-    }
-  }
-
   fun syncBusLocationToFirestore(route: VanRoute) {
     try {
       val data = mapOf(
         "routeId" to route.id,
         "routeNumber" to route.routeNumber,
+        "routeName" to route.routeName,
+        "busName" to route.busName,
         "vehicleNumber" to route.vehicleNumber,
         "currentLat" to route.currentLat,
         "currentLng" to route.currentLng,
@@ -1310,15 +1533,27 @@ class SchoolRepository(private val context: Context) {
             val lng = doc.getDouble("currentLng")
             val speed = doc.getLong("speedKmh")?.toInt() ?: 0
             val nextStop = doc.getString("nextStop") ?: ""
+            val remoteBusName = doc.getString("busName") ?: ""
+            val remoteRouteName = doc.getString("routeName") ?: ""
             val stopIdx = doc.getLong("currentStopIndex")?.toInt() ?: 0
             val isActive = doc.getBoolean("isActive") ?: false
             val isArrived = doc.getBoolean("isArrivedAtSchool") ?: false
             val tripId = doc.getString("tripId") ?: "trip-default"
 
+            if (remoteBusName.isNotBlank()) {
+              val currentBuses = _allActiveBusNames.value.toMutableList()
+              if (!currentBuses.any { it.equals(remoteBusName, ignoreCase = true) }) {
+                currentBuses.add(0, remoteBusName)
+                _allActiveBusNames.value = currentBuses
+              }
+            }
+
             if (lat != null && lng != null) {
               _vanRoutes.value = _vanRoutes.value.map { r ->
                 if (r.id == routeId) {
                   val updated = r.copy(
+                    busName = remoteBusName.ifEmpty { r.busName },
+                    routeName = remoteRouteName.ifEmpty { r.routeName },
                     currentLat = lat,
                     currentLng = lng,
                     speedKmh = speed,
@@ -1369,6 +1604,7 @@ class SchoolRepository(private val context: Context) {
     try {
       firestoreDb?.collection("notices")?.document(notice.id)?.set(notice)
     } catch (_: Exception) {}
+    saveLocalState()
   }
 
   // --- Teacher Homework & Assignments Management ---
@@ -1401,6 +1637,7 @@ class SchoolRepository(private val context: Context) {
     try {
       firestoreDb?.collection("homework")?.document(assignment.id)?.set(assignment)
     } catch (_: Exception) {}
+    saveLocalState()
     return assignment
   }
 
@@ -1410,6 +1647,7 @@ class SchoolRepository(private val context: Context) {
     try {
       firestoreDb?.collection("homework")?.document(homeworkId)?.delete()
     } catch (_: Exception) {}
+    saveLocalState()
   }
 
   // --- Account Deletion (Settings Tab) ---
@@ -1427,10 +1665,13 @@ class SchoolRepository(private val context: Context) {
       firestoreDb?.collection("users")?.document(userId)?.delete()
     } catch (_: Exception) {}
 
+    rebuildStaffContacts(persistToCloud = false)
     addNotification("Account for ${targetUser.name} (${targetUser.effectiveRoleTitle}) was permanently deleted.")
 
     if (isCurrent) {
       signOut()
+    } else {
+      saveLocalState()
     }
     return true
   }
@@ -1464,10 +1705,12 @@ class SchoolRepository(private val context: Context) {
     if (_currentUser.value?.id == userId) {
       _currentUser.value = updated
     }
+    rebuildStaffContacts(persistToCloud = true)
     addNotification("Updated details & permissions for ${updated.name} (${updated.effectiveRoleTitle})")
     try {
       firestoreDb?.collection("users")?.document(userId)?.set(updated)
     } catch (_: Exception) {}
+    saveLocalState()
     return true
   }
 
@@ -1477,22 +1720,12 @@ class SchoolRepository(private val context: Context) {
     usesSchoolVan: Boolean,
     vanName: String
   ): Boolean {
-    val cleanVan = vanName.trim()
-    val finalRouteId = if (usesSchoolVan) (if (cleanVan.isNotBlank()) cleanVan else "Van 01") else ""
-    val finalStop = if (usesSchoolVan) (if (cleanVan.isNotBlank()) cleanVan else "School Van") else ""
-
-    val currentStudents = _students.value
-    val target = currentStudents.firstOrNull { it.id == studentId || it.admissionNo == studentId }
-    if (target != null) {
-      val updated = target.copy(vanRouteId = finalRouteId, vanStop = finalStop)
-      _students.value = currentStudents.map { if (it.id == target.id) updated else it }
-      try {
-        firestoreDb?.collection("students")?.document(target.id)?.set(updated)
-      } catch (_: Exception) {}
-      addNotification("Transport updated for ${target.name}: ${if (usesSchoolVan) "School Van ($finalRouteId)" else "Private Transport"}")
-      return true
-    }
-    return false
+    return updateStudentTransport(
+      studentId = studentId,
+      usesVan = usesSchoolVan,
+      newVanName = vanName,
+      newStop = ""
+    )
   }
 
   // --- Teacher Class & Subject Assignments Management ---
@@ -1523,37 +1756,58 @@ class SchoolRepository(private val context: Context) {
       firestoreDb?.collection("users")?.document(userId)?.set(updated)
     } catch (_: Exception) {}
 
-    // Update staff contact directory dynamically so parents can see updated teachers
-    updateStaffContactsFromTeacher(updated)
+    // Rebuild staff contact directory dynamically so parents see updated teachers
+    rebuildStaffContacts(persistToCloud = true)
     addNotification("Teaching assignments updated for ${updated.name} (Class Teacher: ${if (isClassTeacher) classTeacherClass else "None"}, ${subjectClasses.size} subject classes)")
+    saveLocalState()
     return true
   }
 
-  private fun updateStaffContactsFromTeacher(teacher: UserProfile) {
-    val existing = _staffContacts.value.filterNot { it.id == "staff-${teacher.id}" || it.name == teacher.name }
-    val newContact = com.example.data.model.StaffContact(
-      id = "staff-${teacher.id}",
-      name = teacher.name,
-      designation = if (teacher.classTeacherFor.isNotBlank()) "Class Teacher (${teacher.classTeacherFor}) • Subject Teacher" else "Subject Teacher",
-      role = UserRole.TEACHER,
-      phone = teacher.phone,
-      email = teacher.email,
-      assignedClass = teacher.assignedClasses.joinToString(", "),
-      subjects = if (teacher.classSubjectsMap.isNotEmpty()) {
-        teacher.classSubjectsMap.entries.joinToString("; ") { "${it.key}: ${it.value}" }
-      } else teacher.subjectSpecialization.ifBlank { "General Subjects" },
-      availableTime = "08:30 AM - 04:30 PM",
-      isPrimaryClassTeacher = teacher.classTeacherFor.isNotBlank()
-    )
-    _staffContacts.value = existing + newContact
+  private fun rebuildStaffContacts(persistToCloud: Boolean = false) {
+    val contacts = _allUsers.value.filter {
+      it.userRole != UserRole.PARENT && it.accountStatus != AccountStatus.REJECTED
+    }.map { staff ->
+      val subjectsText = when (staff.userRole) {
+        UserRole.TEACHER -> if (staff.classSubjectsMap.isNotEmpty()) {
+          staff.classSubjectsMap.entries.joinToString("; ") { "${it.key}: ${it.value}" }
+        } else staff.subjectSpecialization.ifBlank { "Subjects not assigned" }
+        UserRole.DRIVER -> "Van: ${staff.vanName.ifBlank { staff.assignedRouteId.ifBlank { "Transport" } }}"
+        else -> staff.effectiveRoleTitle
+      }
+      val designationText = when (staff.userRole) {
+        UserRole.TEACHER -> if (staff.classTeacherFor.isNotBlank()) "Class Teacher (${staff.classTeacherFor}) • Subject Teacher" else "Subject Teacher"
+        UserRole.PRINCIPAL -> "Principal • Executive Head"
+        UserRole.CORRESPONDENT -> "School Correspondent & Trustee"
+        UserRole.MANAGEMENT -> "Administrative Office Staff"
+        UserRole.DRIVER -> "School Van Driver"
+        UserRole.PARENT -> "Parent"
+      }
+      com.example.data.model.StaffContact(
+        id = "staff-${staff.id}",
+        name = staff.name,
+        designation = designationText,
+        role = staff.userRole,
+        phone = staff.phone,
+        email = staff.email,
+        assignedClass = staff.assignedClasses.joinToString(", "),
+        subjects = subjectsText,
+        availableTime = "08:30 AM - 04:30 PM",
+        isPrimaryClassTeacher = staff.classTeacherFor.isNotBlank()
+      )
+    }
+    _staffContacts.value = contacts
+    if (persistToCloud) {
+      contacts.forEach { contact ->
+        try { firestoreDb?.collection("staff_contacts")?.document(contact.id)?.set(contact) } catch (_: Exception) {}
+      }
+    }
   }
-
 
   // --- Real-Time Firestore Cloud Database Synchronization ---
   private fun setupFirestoreRealtimeSync() {
     val db = firestoreDb ?: return
     try {
-      // 1. Users real-time listener & initial cloud seeding
+      // 1. Users real-time listener
       db.collection("users").addSnapshotListener { snapshots, error ->
         if (error != null) {
           Log.w("SchoolRepository", "Firestore users sync error: ${error.message}")
@@ -1572,11 +1826,12 @@ class SchoolRepository(private val context: Context) {
             _currentUser.value?.let { curr ->
               remoteUsers.find { it.id == curr.id }?.let { _currentUser.value = it }
             }
-          }
-        } else if (snapshots != null && snapshots.isEmpty) {
-          // Cloud database empty: Seed default school leadership, staff, and drivers
-          createInitialUsers().forEach { u ->
-            db.collection("users").document(u.id).set(u)
+            val updatedAtt = _teacherAttendance.value.toMutableMap()
+            merged.filter { it.userRole == UserRole.TEACHER }.forEach { t ->
+              if (!updatedAtt.containsKey(t.id)) updatedAtt[t.id] = true
+            }
+            _teacherAttendance.value = updatedAtt
+            rebuildStaffContacts(persistToCloud = false)
           }
         }
       }
@@ -1614,8 +1869,20 @@ class SchoolRepository(private val context: Context) {
             try { doc.toObject(com.example.data.model.GradeAnnouncement::class.java)?.copy(id = doc.id) } catch (_: Exception) { null }
           }
           if (remoteAnnouncements.isNotEmpty()) {
+            val prevIds = _gradeAnnouncements.value.map { it.id }.toSet()
             val localIds = remoteAnnouncements.map { it.id }.toSet()
             _gradeAnnouncements.value = remoteAnnouncements + _gradeAnnouncements.value.filter { it.id !in localIds }
+            if (initializedSyncCollections.contains("grade_announcements")) {
+              val newlyArrived = remoteAnnouncements.filter { it.id !in prevIds }
+              newlyArrived.filter { it.messagePriority == com.example.data.model.MessagePriority.URGENT }.forEach { ann ->
+                addNotification("🚨 ${ann.title}: ${ann.message}")
+                try {
+                  com.example.service.JmhssFirebaseMessagingService.sendEmergencyPushNotification(context, ann.title, ann.message, ann.senderName)
+                } catch (_: Exception) {}
+              }
+            } else {
+              initializedSyncCollections.add("grade_announcements")
+            }
           }
         }
       }
@@ -1640,8 +1907,23 @@ class SchoolRepository(private val context: Context) {
             try { doc.toObject(SchoolNotice::class.java)?.copy(id = doc.id) } catch (_: Exception) { null }
           }
           if (remoteNotices.isNotEmpty()) {
+            val prevIds = _notices.value.map { it.id }.toSet()
             val localIds = remoteNotices.map { it.id }.toSet()
             _notices.value = remoteNotices + _notices.value.filter { it.id !in localIds }
+            if (initializedSyncCollections.contains("notices")) {
+              remoteNotices.filter { it.id !in prevIds }.forEach { notice ->
+                addNotification("📢 ${notice.title}: ${notice.content}")
+                try {
+                  if (notice.title.contains("EMERGENCY", ignoreCase = true)) {
+                    com.example.service.JmhssFirebaseMessagingService.sendEmergencyPushNotification(context, notice.title, notice.content, notice.authorName)
+                  } else {
+                    com.example.service.JmhssFirebaseMessagingService.sendCircularPushNotification(context, notice.title, notice.content, notice.targetClasses)
+                  }
+                } catch (_: Exception) {}
+              }
+            } else {
+              initializedSyncCollections.add("notices")
+            }
           }
         }
       }
@@ -1653,8 +1935,27 @@ class SchoolRepository(private val context: Context) {
             try { doc.toObject(AttendanceRecord::class.java)?.copy(id = doc.id) } catch (_: Exception) { null }
           }
           if (remoteAtt.isNotEmpty()) {
+            val prevIds = _attendanceRecords.value.map { it.id }.toSet()
             val localIds = remoteAtt.map { it.id }.toSet()
             _attendanceRecords.value = remoteAtt + _attendanceRecords.value.filter { it.id !in localIds }
+            if (initializedSyncCollections.contains("attendance")) {
+              val user = _currentUser.value
+              val linkedIds = user?.linkedStudentIds?.toSet() ?: emptySet()
+              remoteAtt.filter { it.id !in prevIds && (user?.userRole == UserRole.PARENT && linkedIds.contains(it.studentId)) }.forEach { rec ->
+                addNotification("📲 Attendance Updated: ${rec.studentName} marked ${rec.attendanceStatus.name}")
+                try {
+                  com.example.service.JmhssFirebaseMessagingService.sendAttendancePushNotification(
+                    context = context,
+                    studentName = rec.studentName,
+                    classSection = "${rec.grade}-${rec.section}",
+                    status = rec.attendanceStatus,
+                    reason = rec.reason
+                  )
+                } catch (_: Exception) {}
+              }
+            } else {
+              initializedSyncCollections.add("attendance")
+            }
           }
         }
       }
@@ -1666,8 +1967,77 @@ class SchoolRepository(private val context: Context) {
             try { doc.toObject(com.example.data.model.HomeworkAssignment::class.java)?.copy(id = doc.id) } catch (_: Exception) { null }
           }
           if (remoteHw.isNotEmpty()) {
+            val prevIds = _homework.value.map { it.id }.toSet()
             val localIds = remoteHw.map { it.id }.toSet()
             _homework.value = remoteHw + _homework.value.filter { it.id !in localIds }
+            if (initializedSyncCollections.contains("homework")) {
+              val myChildrenClasses = _currentUser.value?.let { u ->
+                _students.value.filter { u.linkedStudentIds.contains(it.id) || it.parentPhone == u.phone }.map { it.classSection }
+              }.orEmpty()
+              remoteHw.filter { hw -> hw.id !in prevIds && (myChildrenClasses.isEmpty() || myChildrenClasses.any { hw.isForClass(it) }) }.forEach { hw ->
+                addNotification("📝 New Homework: ${hw.subject} — ${hw.title}")
+                try {
+                  com.example.service.JmhssFirebaseMessagingService.sendHomeworkPushNotification(context, hw.title, hw.subject, hw.targetClasses, hw.dueDate)
+                } catch (_: Exception) {}
+              }
+            } else {
+              initializedSyncCollections.add("homework")
+            }
+          }
+        }
+      }
+
+      // 9. Exam Marks real-time cloud listener
+      db.collection("exam_marks").addSnapshotListener { snapshots, error ->
+        if (error == null && snapshots != null && !snapshots.isEmpty) {
+          val remoteMarks = snapshots.documents.mapNotNull { doc ->
+            try { doc.toObject(ExamMark::class.java)?.copy(id = doc.id) } catch (_: Exception) { null }
+          }
+          if (remoteMarks.isNotEmpty()) {
+            val localIds = remoteMarks.map { it.id }.toSet()
+            _examMarks.value = remoteMarks + _examMarks.value.filter { it.id !in localIds }
+          }
+        }
+      }
+
+      // 10. Van Routes & Fleet real-time cloud listener
+      db.collection("van_routes").addSnapshotListener { snapshots, error ->
+        if (error == null && snapshots != null && !snapshots.isEmpty) {
+          val remoteRoutes = snapshots.documents.mapNotNull { doc ->
+            try { doc.toObject(VanRoute::class.java)?.copy(id = doc.id) } catch (_: Exception) { null }
+          }
+          if (remoteRoutes.isNotEmpty()) {
+            val localIds = remoteRoutes.map { it.id }.toSet()
+            val merged = remoteRoutes + _vanRoutes.value.filter { it.id !in localIds }
+            _vanRoutes.value = merged
+            val busNames = (merged.mapNotNull { it.displayBusName.takeIf { b -> b.isNotBlank() } } + _allActiveBusNames.value).distinct()
+            _allActiveBusNames.value = busNames
+          }
+        }
+      }
+
+      // 11. Account Creation Audit Logs real-time cloud listener
+      db.collection("account_creation_logs").addSnapshotListener { snapshots, error ->
+        if (error == null && snapshots != null && !snapshots.isEmpty) {
+          val remoteLogs = snapshots.documents.mapNotNull { doc ->
+            try { doc.toObject(com.example.data.model.AccountCreationLog::class.java)?.copy(id = doc.id) } catch (_: Exception) { null }
+          }
+          if (remoteLogs.isNotEmpty()) {
+            val localIds = remoteLogs.map { it.id }.toSet()
+            _accountCreationLogs.value = (remoteLogs + _accountCreationLogs.value.filter { it.id !in localIds }).sortedByDescending { it.timestamp }
+          }
+        }
+      }
+
+      // 12. Staff Contacts Directory real-time cloud listener
+      db.collection("staff_contacts").addSnapshotListener { snapshots, error ->
+        if (error == null && snapshots != null && !snapshots.isEmpty) {
+          val remoteContacts = snapshots.documents.mapNotNull { doc ->
+            try { doc.toObject(com.example.data.model.StaffContact::class.java)?.copy(id = doc.id) } catch (_: Exception) { null }
+          }
+          if (remoteContacts.isNotEmpty()) {
+            val localIds = remoteContacts.map { it.id }.toSet()
+            _staffContacts.value = remoteContacts + _staffContacts.value.filter { it.id !in localIds }
           }
         }
       }
@@ -1746,918 +2116,891 @@ class SchoolRepository(private val context: Context) {
     return sentAny
   }
 
-  // --- Seed Data Generators for JMHSS ---
-  companion object {
-    fun createDefaultParentProfile() = UserProfile(
-      id = "user-parent-1",
-      name = "Murugan P.",
-      email = "murugan.parent@gmail.com",
-      phone = "+91 98421 54321",
-      admissionNo = "JMHSS-2024-1001",
-      role = UserRole.PARENT.name,
-      status = AccountStatus.APPROVED.name,
-      linkedStudentIds = listOf("stud-1", "stud-2", "stud-6", "stud-7", "stud-8", "stud-prekg", "stud-lkg", "stud-ukg")
-    )
+  // --- Full Local JSON Persistence (Survives App Restart Offline & Online) ---
+  private val stateFileName: String
+    get() = if (isDemoMode) "jmhss_demo_state_v1.json" else "jmhss_real_state_v1.json"
 
-    fun createDefaultTeacherProfile() = UserProfile(
-      id = "user-teacher-1",
-      name = "Mrs. Revathi Ramanathan",
-      email = "revathi.teacher@jmhss.edu.in",
-      phone = "+91 94432 11223",
-      role = UserRole.TEACHER.name,
-      status = AccountStatus.APPROVED.name,
-      assignedClasses = listOf("10-A", "10-B", "9-A", "9-B", "11-A"),
-      classTeacherFor = "10-A",
-      subjectSpecialization = "Mathematics",
-      subjectClasses = listOf("9-A", "9-B", "10-A", "10-B", "11-A")
-    )
+  private val backupSnapshotFileName: String
+    get() = if (isDemoMode) "jmhss_demo_backup_snapshot.json" else "jmhss_real_backup_snapshot.json"
 
-    fun createDefaultDriverProfile() = UserProfile(
-      id = "user-driver-1",
-      name = "Thiru. Shanmugam K.",
-      email = "shanmugam.driver@jmhss.edu.in",
-      phone = "+91 97890 33445",
-      role = UserRole.DRIVER.name,
-      status = AccountStatus.APPROVED.name,
-      assignedRouteId = "route-4"
-    )
+  private fun saveLocalState() {
+    try {
+      val json = serializeStateToJson()
+      File(context.filesDir, stateFileName).writeText(json.toString())
+    } catch (e: Exception) {
+      Log.w("SchoolRepository", "Error persisting local state: ${e.message}")
+    }
+  }
 
-    fun createDefaultPrincipalProfile() = UserProfile(
-      id = "user-principal-1",
-      name = "Dr. A. Senthil Kumar, M.Ed., Ph.D.",
-      email = "principal@jmhss.edu.in",
-      phone = "+91 98400 99881",
+  private fun loadLocalState(): Boolean {
+    return try {
+      val file = File(context.filesDir, stateFileName)
+      if (!file.exists()) return false
+      val raw = file.readText()
+      if (raw.isBlank()) return false
+      restoreStateFromJson(JSONObject(raw))
+    } catch (e: Exception) {
+      Log.w("SchoolRepository", "Error loading persisted local state: ${e.message}")
+      false
+    }
+  }
+
+  private fun JSONArray?.toStringList(): List<String> {
+    if (this == null) return emptyList()
+    val list = mutableListOf<String>()
+    for (i in 0 until length()) {
+      val item = optString(i, "")
+      if (item.isNotBlank()) list.add(item)
+    }
+    return list
+  }
+
+  private fun JSONObject?.toStringMap(): Map<String, String> {
+    if (this == null) return emptyMap()
+    val map = linkedMapOf<String, String>()
+    keys().forEach { k -> map[k] = optString(k, "") }
+    return map
+  }
+
+  private fun JSONObject?.toIntMap(): Map<String, Int> {
+    if (this == null) return emptyMap()
+    val map = linkedMapOf<String, Int>()
+    keys().forEach { k -> map[k] = optInt(k, 0) }
+    return map
+  }
+
+  private fun serializeStateToJson(): JSONObject {
+    val root = JSONObject()
+    root.put("currentUserId", _currentUser.value?.id ?: "")
+    root.put("currentLanguage", _currentLanguage.value.code)
+    root.put("activeBusNames", JSONArray(_allActiveBusNames.value))
+
+    val usersArr = JSONArray()
+    _allUsers.value.forEach { u ->
+      usersArr.put(JSONObject().apply {
+        put("id", u.id); put("name", u.name); put("email", u.email); put("phone", u.phone)
+        put("dob", u.dob); put("admissionNo", u.admissionNo); put("role", u.role); put("status", u.status)
+        put("linkedStudentIds", JSONArray(u.linkedStudentIds))
+        put("assignedClasses", JSONArray(u.assignedClasses))
+        put("assignedRouteId", u.assignedRouteId)
+        put("usesSchoolVan", u.usesSchoolVan); put("vanName", u.vanName)
+        put("language", u.language); put("classTeacherFor", u.classTeacherFor)
+        put("subjectSpecialization", u.subjectSpecialization)
+        put("subjectClasses", JSONArray(u.subjectClasses))
+        put("isAlsoParent", u.isAlsoParent)
+        put("classSubjectsMap", JSONObject(u.classSubjectsMap))
+        put("compositeRoleTitle", u.compositeRoleTitle)
+        put("customRoleTitle", u.customRoleTitle)
+        put("permissions", JSONArray(u.permissions))
+      })
+    }
+    root.put("users", usersArr)
+
+    val studentsArr = JSONArray()
+    _students.value.forEach { s ->
+      studentsArr.put(JSONObject().apply {
+        put("id", s.id); put("admissionNo", s.admissionNo); put("name", s.name)
+        put("grade", s.grade); put("section", s.section); put("dob", s.dob); put("gender", s.gender)
+        put("parentPhone", s.parentPhone); put("parentName", s.parentName)
+        put("vanRouteId", s.vanRouteId); put("vanStop", s.vanStop); put("rollNo", s.rollNo)
+        put("isPresentToday", s.isPresentToday); put("attendanceRate", s.attendanceRate.toDouble())
+        put("usesSchoolVan", s.usesSchoolVan); put("vanName", s.vanName)
+      })
+    }
+    root.put("students", studentsArr)
+
+    val routesArr = JSONArray()
+    _vanRoutes.value.forEach { r ->
+      routesArr.put(JSONObject().apply {
+        put("id", r.id); put("routeNumber", r.routeNumber); put("routeName", r.routeName)
+        put("busName", r.busName); put("driverId", r.driverId); put("driverName", r.driverName)
+        put("driverPhone", r.driverPhone); put("vehicleNumber", r.vehicleNumber)
+        put("isActive", r.isActive); put("currentLat", r.currentLat); put("currentLng", r.currentLng)
+        put("speedKmh", r.speedKmh); put("nextStop", r.nextStop)
+        put("stops", JSONArray(r.stops))
+        put("studentsOnBoard", JSONArray(r.studentsOnBoard))
+        put("currentStopIndex", r.currentStopIndex); put("isArrivedAtSchool", r.isArrivedAtSchool)
+        put("tripId", r.tripId); put("headingDegrees", r.headingDegrees.toDouble())
+        put("lastUpdated", r.lastUpdated)
+      })
+    }
+    root.put("vanRoutes", routesArr)
+
+    val attArr = JSONArray()
+    _attendanceRecords.value.forEach { a ->
+      attArr.put(JSONObject().apply {
+        put("id", a.id); put("studentId", a.studentId); put("studentName", a.studentName)
+        put("grade", a.grade); put("section", a.section); put("date", a.date)
+        put("session", a.session); put("status", a.status); put("reason", a.reason)
+        put("markedByTeacherId", a.markedByTeacherId)
+      })
+    }
+    root.put("attendance", attArr)
+
+    val marksArr = JSONArray()
+    _examMarks.value.forEach { m ->
+      marksArr.put(JSONObject().apply {
+        put("id", m.id); put("studentId", m.studentId); put("studentName", m.studentName)
+        put("grade", m.grade); put("section", m.section); put("examName", m.examName)
+        put("subjectMarks", JSONObject(m.subjectMarks))
+        put("totalMarks", m.totalMarks); put("maxMarks", m.maxMarks)
+        put("percentage", m.percentage.toDouble()); put("gradeLetter", m.gradeLetter)
+      })
+    }
+    root.put("examMarks", marksArr)
+
+    val leavesArr = JSONArray()
+    _leaves.value.forEach { l ->
+      leavesArr.put(JSONObject().apply {
+        put("id", l.id); put("studentId", l.studentId); put("studentName", l.studentName)
+        put("grade", l.grade); put("section", l.section); put("parentId", l.parentId)
+        put("parentName", l.parentName); put("startDate", l.startDate); put("endDate", l.endDate)
+        put("reason", l.reason); put("status", l.status)
+        put("teacherRemarks", l.teacherRemarks); put("principalRemarks", l.principalRemarks)
+        put("appliedDate", l.appliedDate)
+      })
+    }
+    root.put("leaves", leavesArr)
+
+    val noticesArr = JSONArray()
+    _notices.value.forEach { n ->
+      noticesArr.put(JSONObject().apply {
+        put("id", n.id); put("title", n.title); put("content", n.content)
+        put("category", n.category); put("targetAudience", n.targetAudience)
+        put("targetClasses", JSONArray(n.targetClasses))
+        put("authorName", n.authorName); put("authorRole", n.authorRole)
+        put("date", n.date); put("eventDate", n.eventDate ?: "")
+      })
+    }
+    root.put("notices", noticesArr)
+
+    val hwArr = JSONArray()
+    _homework.value.forEach { h ->
+      hwArr.put(JSONObject().apply {
+        put("id", h.id); put("title", h.title); put("subject", h.subject)
+        put("description", h.description); put("targetClasses", JSONArray(h.targetClasses))
+        put("teacherId", h.teacherId); put("teacherName", h.teacherName)
+        put("assignedDate", h.assignedDate); put("dueDate", h.dueDate)
+        put("priority", h.priority); put("aiGeneratedAssistance", h.aiGeneratedAssistance)
+        put("timestamp", h.timestamp)
+      })
+    }
+    root.put("homework", hwArr)
+
+    val reportsArr = JSONArray()
+    _progressReports.value.forEach { p ->
+      reportsArr.put(JSONObject().apply {
+        put("id", p.id); put("studentId", p.studentId); put("studentName", p.studentName)
+        put("grade", p.grade); put("section", p.section); put("examName", p.examName)
+        put("term", p.term); put("subjectMarks", JSONObject(p.subjectMarks))
+        put("totalMarks", p.totalMarks); put("maxMarks", p.maxMarks)
+        put("percentage", p.percentage.toDouble()); put("gradeLetter", p.gradeLetter)
+        put("qualitativeFeedback", p.qualitativeFeedback)
+        put("academicStrengths", p.academicStrengths)
+        put("areasForImprovement", p.areasForImprovement)
+        put("teacherConductRemarks", p.teacherConductRemarks)
+        put("teacherName", p.teacherName); put("teacherId", p.teacherId)
+        put("principalSignature", p.principalSignature); put("reportDate", p.reportDate)
+        put("isPublished", p.isPublished)
+      })
+    }
+    root.put("progressReports", reportsArr)
+
+    val schedArr = JSONArray()
+    _examSchedules.value.forEach { e ->
+      schedArr.put(JSONObject().apply {
+        put("id", e.id); put("examTitle", e.examTitle); put("grade", e.grade)
+        put("subject", e.subject); put("examDate", e.examDate); put("dayName", e.dayName)
+        put("sessionTime", e.sessionTime); put("syllabusScope", e.syllabusScope)
+        put("roomNumber", e.roomNumber); put("maxMarks", e.maxMarks); put("instructions", e.instructions)
+      })
+    }
+    root.put("examSchedules", schedArr)
+
+    val annArr = JSONArray()
+    _gradeAnnouncements.value.forEach { g ->
+      annArr.put(JSONObject().apply {
+        put("id", g.id); put("title", g.title); put("message", g.message)
+        put("senderName", g.senderName); put("senderRole", g.senderRole); put("senderId", g.senderId)
+        put("targetGrade", g.targetGrade); put("targetSection", g.targetSection)
+        put("priority", g.priority); put("dateStr", g.dateStr); put("timestamp", g.timestamp)
+      })
+    }
+    root.put("gradeAnnouncements", annArr)
+
+    val logsArr = JSONArray()
+    _accountCreationLogs.value.forEach { l ->
+      logsArr.put(JSONObject().apply {
+        put("id", l.id); put("timestamp", l.timestamp); put("formattedDate", l.formattedDate)
+        put("name", l.name); put("phone", l.phone); put("email", l.email)
+        put("role", l.role); put("admissionNo", l.admissionNo); put("details", l.details); put("status", l.status)
+      })
+    }
+    root.put("accountCreationLogs", logsArr)
+
+    val teacherAttObj = JSONObject()
+    _teacherAttendance.value.forEach { (k, v) -> teacherAttObj.put(k, v) }
+    root.put("teacherAttendance", teacherAttObj)
+
+    return root
+  }
+
+  private fun restoreStateFromJson(root: JSONObject): Boolean {
+    return try {
+      val langCode = root.optString("currentLanguage", "en")
+      _currentLanguage.value = AppLanguage.fromCode(langCode)
+
+      val usersList = mutableListOf<UserProfile>()
+      val usersArr = root.optJSONArray("users") ?: JSONArray()
+      for (i in 0 until usersArr.length()) {
+        val o = usersArr.getJSONObject(i)
+        usersList.add(
+          UserProfile(
+            id = o.optString("id"),
+            name = o.optString("name"),
+            email = o.optString("email"),
+            phone = o.optString("phone"),
+            dob = o.optString("dob"),
+            admissionNo = o.optString("admissionNo"),
+            role = o.optString("role", UserRole.PARENT.name),
+            status = o.optString("status", AccountStatus.APPROVED.name),
+            linkedStudentIds = o.optJSONArray("linkedStudentIds").toStringList(),
+            assignedClasses = o.optJSONArray("assignedClasses").toStringList(),
+            assignedRouteId = o.optString("assignedRouteId"),
+            usesSchoolVan = o.optBoolean("usesSchoolVan", false),
+            vanName = o.optString("vanName"),
+            language = o.optString("language", "en"),
+            classTeacherFor = o.optString("classTeacherFor"),
+            subjectSpecialization = o.optString("subjectSpecialization"),
+            subjectClasses = o.optJSONArray("subjectClasses").toStringList(),
+            isAlsoParent = o.optBoolean("isAlsoParent", false),
+            classSubjectsMap = o.optJSONObject("classSubjectsMap").toStringMap(),
+            compositeRoleTitle = o.optString("compositeRoleTitle"),
+            customRoleTitle = o.optString("customRoleTitle"),
+            permissions = o.optJSONArray("permissions").toStringList()
+          )
+        )
+      }
+      _allUsers.value = usersList
+
+      val studentsList = mutableListOf<Student>()
+      val studentsArr = root.optJSONArray("students") ?: JSONArray()
+      for (i in 0 until studentsArr.length()) {
+        val o = studentsArr.getJSONObject(i)
+        studentsList.add(
+          Student(
+            id = o.optString("id"),
+            admissionNo = o.optString("admissionNo"),
+            name = o.optString("name"),
+            grade = o.optString("grade"),
+            section = o.optString("section"),
+            dob = o.optString("dob"),
+            gender = o.optString("gender", "Male"),
+            parentPhone = o.optString("parentPhone"),
+            parentName = o.optString("parentName"),
+            vanRouteId = o.optString("vanRouteId"),
+            vanStop = o.optString("vanStop"),
+            rollNo = o.optInt("rollNo", i + 1),
+            isPresentToday = o.optBoolean("isPresentToday", true),
+            attendanceRate = o.optDouble("attendanceRate", 0.0).toFloat(),
+            usesSchoolVan = o.optBoolean("usesSchoolVan", false),
+            vanName = o.optString("vanName")
+          )
+        )
+      }
+      _students.value = studentsList
+
+      val routesList = mutableListOf<VanRoute>()
+      val routesArr = root.optJSONArray("vanRoutes") ?: JSONArray()
+      for (i in 0 until routesArr.length()) {
+        val o = routesArr.getJSONObject(i)
+        routesList.add(
+          VanRoute(
+            id = o.optString("id"),
+            routeNumber = o.optString("routeNumber"),
+            routeName = o.optString("routeName"),
+            busName = o.optString("busName"),
+            driverId = o.optString("driverId"),
+            driverName = o.optString("driverName"),
+            driverPhone = o.optString("driverPhone"),
+            vehicleNumber = o.optString("vehicleNumber"),
+            isActive = o.optBoolean("isActive", false),
+            currentLat = o.optDouble("currentLat", 11.0545),
+            currentLng = o.optDouble("currentLng", 77.3482),
+            speedKmh = o.optInt("speedKmh", 0),
+            nextStop = o.optString("nextStop"),
+            stops = o.optJSONArray("stops").toStringList(),
+            studentsOnBoard = o.optJSONArray("studentsOnBoard").toStringList(),
+            currentStopIndex = o.optInt("currentStopIndex", 0),
+            isArrivedAtSchool = o.optBoolean("isArrivedAtSchool", false),
+            tripId = o.optString("tripId", "trip-default"),
+            headingDegrees = o.optDouble("headingDegrees", 45.0).toFloat(),
+            lastUpdated = o.optLong("lastUpdated", System.currentTimeMillis())
+          )
+        )
+      }
+      _vanRoutes.value = routesList
+
+      val busNamesFromJson = root.optJSONArray("activeBusNames").toStringList()
+      val mergedBuses = (busNamesFromJson + routesList.mapNotNull { it.displayBusName.takeIf { b -> b.isNotBlank() } }).distinct()
+      _allActiveBusNames.value = mergedBuses
+
+      val attList = mutableListOf<AttendanceRecord>()
+      val attArr = root.optJSONArray("attendance") ?: JSONArray()
+      for (i in 0 until attArr.length()) {
+        val o = attArr.getJSONObject(i)
+        attList.add(
+          AttendanceRecord(
+            id = o.optString("id"),
+            studentId = o.optString("studentId"),
+            studentName = o.optString("studentName"),
+            grade = o.optString("grade"),
+            section = o.optString("section"),
+            date = o.optString("date"),
+            session = o.optString("session", "FULL_DAY"),
+            status = o.optString("status", AttendanceStatus.PRESENT.name),
+            reason = o.optString("reason"),
+            markedByTeacherId = o.optString("markedByTeacherId")
+          )
+        )
+      }
+      _attendanceRecords.value = attList
+
+      val marksList = mutableListOf<ExamMark>()
+      val marksArr = root.optJSONArray("examMarks") ?: JSONArray()
+      for (i in 0 until marksArr.length()) {
+        val o = marksArr.getJSONObject(i)
+        marksList.add(
+          ExamMark(
+            id = o.optString("id"),
+            studentId = o.optString("studentId"),
+            studentName = o.optString("studentName"),
+            grade = o.optString("grade"),
+            section = o.optString("section"),
+            examName = o.optString("examName"),
+            subjectMarks = o.optJSONObject("subjectMarks").toIntMap(),
+            totalMarks = o.optInt("totalMarks", 0),
+            maxMarks = o.optInt("maxMarks", 100),
+            percentage = o.optDouble("percentage", 0.0).toFloat(),
+            gradeLetter = o.optString("gradeLetter", "A")
+          )
+        )
+      }
+      _examMarks.value = marksList
+
+      val leavesList = mutableListOf<LeaveApplication>()
+      val leavesArr = root.optJSONArray("leaves") ?: JSONArray()
+      for (i in 0 until leavesArr.length()) {
+        val o = leavesArr.getJSONObject(i)
+        leavesList.add(
+          LeaveApplication(
+            id = o.optString("id"),
+            studentId = o.optString("studentId"),
+            studentName = o.optString("studentName"),
+            grade = o.optString("grade"),
+            section = o.optString("section"),
+            parentId = o.optString("parentId"),
+            parentName = o.optString("parentName"),
+            startDate = o.optString("startDate"),
+            endDate = o.optString("endDate"),
+            reason = o.optString("reason"),
+            status = o.optString("status", LeaveStatus.PENDING_TEACHER.name),
+            teacherRemarks = o.optString("teacherRemarks"),
+            principalRemarks = o.optString("principalRemarks"),
+            appliedDate = o.optString("appliedDate")
+          )
+        )
+      }
+      _leaves.value = leavesList
+
+      val noticesList = mutableListOf<SchoolNotice>()
+      val noticesArr = root.optJSONArray("notices") ?: JSONArray()
+      for (i in 0 until noticesArr.length()) {
+        val o = noticesArr.getJSONObject(i)
+        val ev = o.optString("eventDate").takeIf { it.isNotBlank() }
+        noticesList.add(
+          SchoolNotice(
+            id = o.optString("id"),
+            title = o.optString("title"),
+            content = o.optString("content"),
+            category = o.optString("category", NoticeCategory.CIRCULAR.name),
+            targetAudience = o.optString("targetAudience", "ALL"),
+            targetClasses = o.optJSONArray("targetClasses").toStringList(),
+            authorName = o.optString("authorName"),
+            authorRole = o.optString("authorRole"),
+            date = o.optString("date"),
+            eventDate = ev
+          )
+        )
+      }
+      _notices.value = noticesList
+
+      val hwList = mutableListOf<com.example.data.model.HomeworkAssignment>()
+      val hwArr = root.optJSONArray("homework") ?: JSONArray()
+      for (i in 0 until hwArr.length()) {
+        val o = hwArr.getJSONObject(i)
+        hwList.add(
+          com.example.data.model.HomeworkAssignment(
+            id = o.optString("id"),
+            title = o.optString("title"),
+            subject = o.optString("subject"),
+            description = o.optString("description"),
+            targetClasses = o.optJSONArray("targetClasses").toStringList(),
+            teacherId = o.optString("teacherId"),
+            teacherName = o.optString("teacherName"),
+            assignedDate = o.optString("assignedDate"),
+            dueDate = o.optString("dueDate"),
+            priority = o.optString("priority", "NORMAL"),
+            aiGeneratedAssistance = o.optString("aiGeneratedAssistance"),
+            timestamp = o.optLong("timestamp", System.currentTimeMillis())
+          )
+        )
+      }
+      _homework.value = hwList
+
+      val repList = mutableListOf<com.example.data.model.DigitalProgressReport>()
+      val repArr = root.optJSONArray("progressReports") ?: JSONArray()
+      for (i in 0 until repArr.length()) {
+        val o = repArr.getJSONObject(i)
+        repList.add(
+          com.example.data.model.DigitalProgressReport(
+            id = o.optString("id"),
+            studentId = o.optString("studentId"),
+            studentName = o.optString("studentName"),
+            grade = o.optString("grade"),
+            section = o.optString("section"),
+            examName = o.optString("examName"),
+            term = o.optString("term"),
+            subjectMarks = o.optJSONObject("subjectMarks").toIntMap(),
+            totalMarks = o.optInt("totalMarks", 0),
+            maxMarks = o.optInt("maxMarks", 500),
+            percentage = o.optDouble("percentage", 0.0).toFloat(),
+            gradeLetter = o.optString("gradeLetter", "A"),
+            qualitativeFeedback = o.optString("qualitativeFeedback"),
+            academicStrengths = o.optString("academicStrengths"),
+            areasForImprovement = o.optString("areasForImprovement"),
+            teacherConductRemarks = o.optString("teacherConductRemarks"),
+            teacherName = o.optString("teacherName"),
+            teacherId = o.optString("teacherId"),
+            principalSignature = o.optBoolean("principalSignature", true),
+            reportDate = o.optString("reportDate"),
+            isPublished = o.optBoolean("isPublished", true)
+          )
+        )
+      }
+      _progressReports.value = repList
+
+      val schedList = mutableListOf<com.example.data.model.ExamScheduleItem>()
+      val schedArr = root.optJSONArray("examSchedules") ?: JSONArray()
+      for (i in 0 until schedArr.length()) {
+        val o = schedArr.getJSONObject(i)
+        schedList.add(
+          com.example.data.model.ExamScheduleItem(
+            id = o.optString("id"),
+            examTitle = o.optString("examTitle"),
+            grade = o.optString("grade"),
+            subject = o.optString("subject"),
+            examDate = o.optString("examDate"),
+            dayName = o.optString("dayName"),
+            sessionTime = o.optString("sessionTime"),
+            syllabusScope = o.optString("syllabusScope"),
+            roomNumber = o.optString("roomNumber"),
+            maxMarks = o.optInt("maxMarks", 100),
+            instructions = o.optString("instructions")
+          )
+        )
+      }
+      _examSchedules.value = schedList
+
+      val annList = mutableListOf<com.example.data.model.GradeAnnouncement>()
+      val annArr = root.optJSONArray("gradeAnnouncements") ?: JSONArray()
+      for (i in 0 until annArr.length()) {
+        val o = annArr.getJSONObject(i)
+        annList.add(
+          com.example.data.model.GradeAnnouncement(
+            id = o.optString("id"),
+            title = o.optString("title"),
+            message = o.optString("message"),
+            senderName = o.optString("senderName"),
+            senderRole = o.optString("senderRole"),
+            senderId = o.optString("senderId"),
+            targetGrade = o.optString("targetGrade"),
+            targetSection = o.optString("targetSection"),
+            priority = o.optString("priority", "NORMAL"),
+            dateStr = o.optString("dateStr"),
+            timestamp = o.optLong("timestamp", System.currentTimeMillis())
+          )
+        )
+      }
+      _gradeAnnouncements.value = annList
+
+      val logsList = mutableListOf<com.example.data.model.AccountCreationLog>()
+      val logsArr = root.optJSONArray("accountCreationLogs") ?: JSONArray()
+      for (i in 0 until logsArr.length()) {
+        val o = logsArr.getJSONObject(i)
+        logsList.add(
+          com.example.data.model.AccountCreationLog(
+            id = o.optString("id"),
+            timestamp = o.optLong("timestamp", System.currentTimeMillis()),
+            formattedDate = o.optString("formattedDate"),
+            name = o.optString("name"),
+            phone = o.optString("phone"),
+            email = o.optString("email"),
+            role = o.optString("role"),
+            admissionNo = o.optString("admissionNo"),
+            details = o.optString("details"),
+            status = o.optString("status")
+          )
+        )
+      }
+      _accountCreationLogs.value = logsList
+
+      val tAttMap = linkedMapOf<String, Boolean>()
+      val tAttObj = root.optJSONObject("teacherAttendance")
+      tAttObj?.keys()?.forEach { k -> tAttMap[k] = tAttObj.optBoolean(k, true) }
+      _teacherAttendance.value = tAttMap
+
+      val curUserId = root.optString("currentUserId", "")
+      if (curUserId.isNotBlank()) {
+        _currentUser.value = usersList.firstOrNull { it.id == curUserId }
+      }
+      rebuildStaffContacts(persistToCloud = false)
+      true
+    } catch (e: Exception) {
+      Log.w("SchoolRepository", "Error restoring JSON state: ${e.message}")
+      false
+    }
+  }
+
+  fun resetDemoData() {
+    if (!isDemoMode) return
+    seedDemoTiruppurData()
+    saveLocalState()
+    addNotification("🔄 Interactive Demo dataset reset to initial Tiruppur snapshot.")
+  }
+
+  /**
+   * Seeds realistic Tiruppur JMHSS demo data strictly when BuildConfig.IS_DEMO_MODE == true.
+   * Never executed in the Real Working App build.
+   */
+  private fun seedDemoTiruppurData() {
+    val todayDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+    val todayDisplay = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+
+    val principalUser = UserProfile(
+      id = "demo-principal-1",
+      name = "Dr. S. Padmavathi",
+      email = "principal@jayanthimatric.edu.in",
+      phone = "9842201001",
+      admissionNo = "001",
       role = UserRole.PRINCIPAL.name,
       status = AccountStatus.APPROVED.name
     )
-
-    fun createDefaultManagementProfile() = UserProfile(
-      id = "user-management-1",
-      name = "Thiru. S. Ramanathan (Administrative Office)",
-      email = "office@jmhss.edu.in",
-      phone = "+91 94440 55667",
-      role = UserRole.MANAGEMENT.name,
-      status = AccountStatus.APPROVED.name
-    )
-
-    fun createDefaultCorrespondentProfile() = UserProfile(
-      id = "user-correspondent-1",
-      name = "Thiru. S. Jayanthi Chettiar",
-      email = "correspondent@jmhss.edu.in",
-      phone = "+91 94432 00001",
+    val correspondentUser = UserProfile(
+      id = "demo-correspondent-1",
+      name = "Thiru R. Balasubramanian",
+      email = "correspondent@jayanthimatric.edu.in",
+      phone = "9842201002",
+      admissionNo = "002",
       role = UserRole.CORRESPONDENT.name,
       status = AccountStatus.APPROVED.name
     )
+    val staffUser = UserProfile(
+      id = "demo-staff-1",
+      name = "Mr. M. Karthikeyan",
+      email = "office@jayanthimatric.edu.in",
+      phone = "9842201003",
+      admissionNo = "003",
+      role = UserRole.MANAGEMENT.name,
+      status = AccountStatus.APPROVED.name,
+      customRoleTitle = "Office Superintendent"
+    )
+    val teacher1 = UserProfile(
+      id = "demo-teacher-1",
+      name = "Prof. K. Sundararajan",
+      email = "sundar@jayanthimatric.edu.in",
+      phone = "9842211229",
+      role = UserRole.TEACHER.name,
+      status = AccountStatus.APPROVED.name,
+      classTeacherFor = "10-A",
+      subjectSpecialization = "Mathematics",
+      subjectClasses = listOf("10-A", "9-B"),
+      assignedClasses = listOf("10-A", "9-B"),
+      classSubjectsMap = mapOf("10-A" to "Mathematics", "9-B" to "Physics")
+    )
+    val teacher2 = UserProfile(
+      id = "demo-teacher-2",
+      name = "Mrs. Meenakshi S.",
+      email = "meenakshi@jayanthimatric.edu.in",
+      phone = "9842211230",
+      role = UserRole.TEACHER.name,
+      status = AccountStatus.APPROVED.name,
+      classTeacherFor = "LKG-A",
+      subjectSpecialization = "English",
+      subjectClasses = listOf("LKG-A", "UKG-A", "8-A"),
+      assignedClasses = listOf("LKG-A", "UKG-A", "8-A"),
+      classSubjectsMap = mapOf("LKG-A" to "English & Rhymes", "UKG-A" to "Numbers & Phonics", "8-A" to "English")
+    )
+    val driver1 = UserProfile(
+      id = "demo-driver-1",
+      name = "Mr. Shanmugam V.",
+      email = "driver1@jayanthimatric.edu.in",
+      phone = "9789033445",
+      role = UserRole.DRIVER.name,
+      status = AccountStatus.APPROVED.name,
+      assignedRouteId = "demo-route-1",
+      vanName = "Van 1"
+    )
+    val driver2 = UserProfile(
+      id = "demo-driver-2",
+      name = "Mr. Murugan P.",
+      email = "driver2@jayanthimatric.edu.in",
+      phone = "9789033446",
+      role = UserRole.DRIVER.name,
+      status = AccountStatus.APPROVED.name,
+      assignedRouteId = "demo-route-2",
+      vanName = "Van 2"
+    )
+    val parent1 = UserProfile(
+      id = "demo-parent-1",
+      name = "Mrs. Kavitha Ramesh",
+      email = "kavitha.tiruppur@gmail.com",
+      phone = "9842255661",
+      admissionNo = "2026101",
+      role = UserRole.PARENT.name,
+      status = AccountStatus.APPROVED.name,
+      linkedStudentIds = listOf("demo-stud-1", "demo-stud-2")
+    )
+    val parent2 = UserProfile(
+      id = "demo-parent-2",
+      name = "Mr. Senthil Kumar N.",
+      email = "senthil.kn@gmail.com",
+      phone = "9842255662",
+      admissionNo = "2026103",
+      role = UserRole.PARENT.name,
+      status = AccountStatus.APPROVED.name,
+      linkedStudentIds = listOf("demo-stud-3", "demo-stud-4")
+    )
+    val parent3 = UserProfile(
+      id = "demo-parent-3",
+      name = "Dr. Anandhi G.",
+      email = "anandhi.g@gmail.com",
+      phone = "9842255663",
+      admissionNo = "2026105",
+      role = UserRole.PARENT.name,
+      status = AccountStatus.APPROVED.name,
+      linkedStudentIds = listOf("demo-stud-5")
+    )
 
-    fun createInitialUsers(): List<UserProfile> = emptyList()
-
-
-    fun createInitialStudents(): List<Student> {
-      val todayMonthDay = SimpleDateFormat("MM-dd", Locale.getDefault()).format(Date())
-      return listOf(
-        Student(
-          id = "stud-1",
-          admissionNo = "JMHSS-2024-1001",
-          name = "Kavin M.",
-          grade = "10",
-          section = "A",
-          dob = "2010-$todayMonthDay", // Guaranteed birthday banner today for demonstration!
-          gender = "Male",
-          parentPhone = "+91 98421 54321",
-          parentName = "Murugan P.",
-          vanRouteId = "route-4",
-          vanStop = "Ammapet Main Road",
-          rollNo = 12,
-          isPresentToday = true,
-          attendanceRate = 96.2f
-        ),
-        Student(
-          id = "stud-2",
-          admissionNo = "JMHSS-2024-1002",
-          name = "Nithya M.",
-          grade = "6",
-          section = "B",
-          dob = "2014-04-15",
-          gender = "Female",
-          parentPhone = "+91 98421 54321",
-          parentName = "Murugan P.",
-          vanRouteId = "route-4",
-          vanStop = "Ammapet Main Road",
-          rollNo = 8,
-          isPresentToday = true,
-          attendanceRate = 98.0f
-        ),
-        Student(
-          id = "stud-3",
-          admissionNo = "JMHSS-2024-1003",
-          name = "Vignesh S.",
-          grade = "10",
-          section = "A",
-          dob = "2010-08-19",
-          gender = "Male",
-          parentPhone = "+91 97892 44556",
-          parentName = "Sundaram K.",
-          vanRouteId = "route-4",
-          vanStop = "Ponnammapet",
-          rollNo = 15,
-          isPresentToday = true,
-          attendanceRate = 92.5f
-        ),
-        Student(
-          id = "stud-4",
-          admissionNo = "JMHSS-2024-1004",
-          name = "Priya R.",
-          grade = "10",
-          section = "A",
-          dob = "2010-12-05",
-          gender = "Female",
-          parentPhone = "+91 99441 87654",
-          parentName = "Rajendran V.",
-          vanRouteId = "route-4",
-          vanStop = "Salem Old Bus Stand",
-          rollNo = 21,
-          isPresentToday = true,
-          attendanceRate = 94.0f
-        ),
-        Student(
-          id = "stud-5",
-          admissionNo = "JMHSS-2024-1005",
-          name = "Dharshan K.",
-          grade = "10",
-          section = "A",
-          dob = "2010-02-14",
-          gender = "Male",
-          parentPhone = "+91 98433 11998",
-          parentName = "Kandasamy M.",
-          vanRouteId = "route-4",
-          vanStop = "Ayothiyapattinam",
-          rollNo = 7,
-          isPresentToday = false,
-          attendanceRate = 88.5f
-        ),
-        Student(
-          id = "stud-6",
-          admissionNo = "JMHSS-2024-1006",
-          name = "Ananya M.",
-          grade = "1",
-          section = "A",
-          dob = "2019-07-22",
-          gender = "Female",
-          parentPhone = "+91 98421 54321",
-          parentName = "Murugan P.",
-          vanRouteId = "", // Private commute / walk
-          vanStop = "",
-          rollNo = 4,
-          isPresentToday = true,
-          attendanceRate = 99.1f
-        ),
-        Student(
-          id = "stud-7",
-          admissionNo = "JMHSS-2024-1007",
-          name = "Tharun M.",
-          grade = "12",
-          section = "B",
-          dob = "2008-01-18",
-          gender = "Male",
-          parentPhone = "+91 98421 54321",
-          parentName = "Murugan P.",
-          vanRouteId = "route-4",
-          vanStop = "Salem Old Bus Stand",
-          rollNo = 2,
-          isPresentToday = true,
-          attendanceRate = 95.8f
-        ),
-        Student(
-          id = "stud-8",
-          admissionNo = "JMHSS-2024-1008",
-          name = "Yazhini M.",
-          grade = "4",
-          section = "C",
-          dob = "2016-09-10",
-          gender = "Female",
-          parentPhone = "+91 98421 54321",
-          parentName = "Murugan P.",
-          vanRouteId = "", // Private commute / walk
-          vanStop = "",
-          rollNo = 14,
-          isPresentToday = true,
-          attendanceRate = 97.4f
-        ),
-        Student(
-          id = "stud-prekg",
-          admissionNo = "JMHSS-2024-0010",
-          name = "Diya M.",
-          grade = "Pre-KG",
-          section = "A",
-          dob = "2022-04-10",
-          gender = "Female",
-          parentPhone = "+91 98421 54321",
-          parentName = "Murugan P.",
-          vanRouteId = "",
-          vanStop = "",
-          rollNo = 1,
-          isPresentToday = true,
-          attendanceRate = 98.0f
-        ),
-        Student(
-          id = "stud-lkg",
-          admissionNo = "JMHSS-2024-0020",
-          name = "Aarav K.",
-          grade = "LKG",
-          section = "A",
-          dob = "2021-08-15",
-          gender = "Male",
-          parentPhone = "+91 98421 54321",
-          parentName = "Murugan P.",
-          vanRouteId = "route-4",
-          vanStop = "Ammapet Main Road",
-          rollNo = 3,
-          isPresentToday = true,
-          attendanceRate = 96.5f
-        ),
-        Student(
-          id = "stud-ukg",
-          admissionNo = "JMHSS-2024-0030",
-          name = "Kavya R.",
-          grade = "UKG",
-          section = "B",
-          dob = "2020-03-25",
-          gender = "Female",
-          parentPhone = "+91 98421 54321",
-          parentName = "Murugan P.",
-          vanRouteId = "route-2",
-          vanStop = "Gorimedu",
-          rollNo = 5,
-          isPresentToday = true,
-          attendanceRate = 97.2f
-        )
-      )
-    }
-
-    fun createInitialAttendance(): List<AttendanceRecord> {
-      val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-      return listOf(
-        AttendanceRecord(
-          id = "att-1-$today",
-          studentId = "stud-1",
-          studentName = "Kavin M.",
-          grade = "10",
-          section = "A",
-          date = today,
-          status = AttendanceStatus.PRESENT.name
-        ),
-        AttendanceRecord(
-          id = "att-2-$today",
-          studentId = "stud-2",
-          studentName = "Nithya M.",
-          grade = "6",
-          section = "B",
-          date = today,
-          status = AttendanceStatus.PRESENT.name
-        ),
-        AttendanceRecord(
-          id = "att-3-$today",
-          studentId = "stud-3",
-          studentName = "Vignesh S.",
-          grade = "10",
-          section = "A",
-          date = today,
-          status = AttendanceStatus.PRESENT.name
-        ),
-        AttendanceRecord(
-          id = "att-4-$today",
-          studentId = "stud-4",
-          studentName = "Priya R.",
-          grade = "10",
-          section = "A",
-          date = today,
-          status = AttendanceStatus.PRESENT.name
-        ),
-        AttendanceRecord(
-          id = "att-5-$today",
-          studentId = "stud-5",
-          studentName = "Dharshan K.",
-          grade = "10",
-          section = "A",
-          date = today,
-          status = AttendanceStatus.ABSENT.name,
-          reason = "Viral Fever"
-        ),
-        AttendanceRecord(
-          id = "att-6-$today",
-          studentId = "stud-6",
-          studentName = "Ananya M.",
-          grade = "1",
-          section = "A",
-          date = today,
-          status = AttendanceStatus.PRESENT.name
-        ),
-        AttendanceRecord(
-          id = "att-7-$today",
-          studentId = "stud-7",
-          studentName = "Tharun M.",
-          grade = "12",
-          section = "B",
-          date = today,
-          status = AttendanceStatus.PRESENT.name
-        ),
-        AttendanceRecord(
-          id = "att-8-$today",
-          studentId = "stud-8",
-          studentName = "Yazhini M.",
-          grade = "4",
-          section = "C",
-          date = today,
-          status = AttendanceStatus.PRESENT.name
-        )
-      )
-    }
-
-    fun createInitialMarks(): List<ExamMark> = listOf(
-      ExamMark(
-        id = "mark-kavin-quarterly",
-        studentId = "stud-1",
-        studentName = "Kavin M.",
+    val demoStudents = listOf(
+      Student(
+        id = "demo-stud-1",
+        admissionNo = "2026101",
+        name = "Kavin R.",
         grade = "10",
         section = "A",
-        examName = "Quarterly Examination",
-        subjectMarks = mapOf(
-          "Tamil" to 92,
-          "English" to 88,
-          "Mathematics" to 97,
-          "Science" to 94,
-          "Social Science" to 91
-        ),
-        totalMarks = 462,
-        maxMarks = 500,
-        percentage = 92.4f,
-        gradeLetter = "A+"
+        dob = "2011-05-14",
+        gender = "Male",
+        parentPhone = "9842255661",
+        parentName = "Mrs. Kavitha Ramesh",
+        vanRouteId = "demo-route-1",
+        vanStop = "Arulpuram Bus Stop",
+        rollNo = 1,
+        isPresentToday = true,
+        attendanceRate = 95.8f,
+        usesSchoolVan = true,
+        vanName = "Van 1"
       ),
-      ExamMark(
-        id = "mark-kavin-unit2",
-        studentId = "stud-1",
-        studentName = "Kavin M.",
+      Student(
+        id = "demo-stud-2",
+        admissionNo = "2026102",
+        name = "Diya R.",
+        grade = "LKG",
+        section = "A",
+        dob = "2021-08-22",
+        gender = "Female",
+        parentPhone = "9842255661",
+        parentName = "Mrs. Kavitha Ramesh",
+        vanRouteId = "",
+        vanStop = "",
+        rollNo = 2,
+        isPresentToday = true,
+        attendanceRate = 92.0f,
+        usesSchoolVan = false,
+        vanName = ""
+      ),
+      Student(
+        id = "demo-stud-3",
+        admissionNo = "2026103",
+        name = "Aarav S.",
         grade = "10",
         section = "A",
-        examName = "Unit Test - II",
-        subjectMarks = mapOf(
-          "Tamil" to 47,
-          "English" to 45,
-          "Mathematics" to 50,
-          "Science" to 48,
-          "Social Science" to 46
-        ),
-        totalMarks = 236,
-        maxMarks = 250,
-        percentage = 94.4f,
-        gradeLetter = "A+"
+        dob = "2011-02-19",
+        gender = "Male",
+        parentPhone = "9842255662",
+        parentName = "Mr. Senthil Kumar N.",
+        vanRouteId = "demo-route-2",
+        vanStop = "Palladam Road Junction",
+        rollNo = 3,
+        isPresentToday = false,
+        attendanceRate = 84.5f,
+        usesSchoolVan = true,
+        vanName = "Van 2"
       ),
-      ExamMark(
-        id = "mark-nithya-quarterly",
-        studentId = "stud-2",
-        studentName = "Nithya M.",
-        grade = "6",
-        section = "B",
-        examName = "Term 1 Examination",
-        subjectMarks = mapOf(
-          "Tamil" to 95,
-          "English" to 91,
-          "Mathematics" to 93,
-          "Science" to 89,
-          "Social Science" to 94
-        ),
-        totalMarks = 462,
-        maxMarks = 500,
-        percentage = 92.4f,
-        gradeLetter = "A+"
-      ),
-      ExamMark(
-        id = "mark-ananya-term1",
-        studentId = "stud-6",
-        studentName = "Ananya M.",
-        grade = "1",
+      Student(
+        id = "demo-stud-4",
+        admissionNo = "2026104",
+        name = "Niharika S.",
+        grade = "8",
         section = "A",
-        examName = "Term 1 Primary Assessment",
-        subjectMarks = mapOf(
-          "Tamil" to 98,
-          "English" to 96,
-          "Mathematics" to 99,
-          "Environmental Studies" to 97,
-          "Art & Rhymes" to 100
-        ),
-        totalMarks = 490,
-        maxMarks = 500,
-        percentage = 98.0f,
-        gradeLetter = "O (Outstanding)"
+        dob = "2013-07-04",
+        gender = "Female",
+        parentPhone = "9842255662",
+        parentName = "Mr. Senthil Kumar N.",
+        vanRouteId = "demo-route-1",
+        vanStop = "Veerapandi Ring Road",
+        rollNo = 4,
+        isPresentToday = true,
+        attendanceRate = 97.2f,
+        usesSchoolVan = true,
+        vanName = "Van 1"
       ),
-      ExamMark(
-        id = "mark-tharun-revision",
-        studentId = "stud-7",
-        studentName = "Tharun M.",
+      Student(
+        id = "demo-stud-5",
+        admissionNo = "2026105",
+        name = "Pranav A.",
         grade = "12",
-        section = "B",
-        examName = "Mid-Term Higher Secondary Examination",
-        subjectMarks = mapOf(
-          "Language (Tamil)" to 94,
-          "English" to 92,
-          "Physics" to 95,
-          "Chemistry" to 97,
-          "Biology" to 98,
-          "Mathematics" to 96
-        ),
-        totalMarks = 572,
-        maxMarks = 600,
-        percentage = 95.3f,
-        gradeLetter = "O (Outstanding)"
-      ),
-      ExamMark(
-        id = "mark-yazhini-term1",
-        studentId = "stud-8",
-        studentName = "Yazhini M.",
-        grade = "4",
-        section = "C",
-        examName = "Term 1 Primary Assessment",
-        subjectMarks = mapOf(
-          "Tamil" to 96,
-          "English" to 93,
-          "Mathematics" to 98,
-          "Science" to 95,
-          "Social Science" to 94
-        ),
-        totalMarks = 476,
-        maxMarks = 500,
-        percentage = 95.2f,
-        gradeLetter = "O (Outstanding)"
+        section = "A",
+        dob = "2009-11-12",
+        gender = "Male",
+        parentPhone = "9842255663",
+        parentName = "Dr. Anandhi G.",
+        vanRouteId = "",
+        vanStop = "",
+        rollNo = 5,
+        isPresentToday = true,
+        attendanceRate = 98.5f,
+        usesSchoolVan = false,
+        vanName = ""
       )
     )
 
-    fun createInitialLeaves(): List<LeaveApplication> = listOf(
-      LeaveApplication(
-        id = "leave-101",
-        studentId = "stud-1",
-        studentName = "Kavin M.",
-        grade = "10",
-        section = "A",
-        parentId = "user-parent-1",
-        parentName = "Murugan P.",
-        startDate = "29 Oct 2026",
-        endDate = "30 Oct 2026",
-        reason = "Family function in Madurai",
-        status = LeaveStatus.PENDING_TEACHER.name,
-        appliedDate = "27 Oct 2026"
-      ),
-      LeaveApplication(
-        id = "leave-102",
-        studentId = "stud-5",
-        studentName = "Dharshan K.",
-        grade = "10",
-        section = "A",
-        parentId = "user-parent-dharshan",
-        parentName = "Kandasamy M.",
-        startDate = "27 Oct 2026",
-        endDate = "28 Oct 2026",
-        reason = "Doctor advised rest due to fever",
-        status = LeaveStatus.PENDING_PRINCIPAL.name,
-        teacherRemarks = "Recommended medical leave. Student submitted doctor slip.",
-        appliedDate = "26 Oct 2026"
-      ),
-      LeaveApplication(
-        id = "leave-103",
-        studentId = "stud-6",
-        studentName = "Ananya M.",
-        grade = "1",
-        section = "A",
-        parentId = "user-parent-1",
-        parentName = "Murugan P.",
-        startDate = "02 Nov 2026",
-        endDate = "02 Nov 2026",
-        reason = "Primary health immunization checkup",
-        status = LeaveStatus.APPROVED.name,
-        teacherRemarks = "Medical checkup approved by Class Teacher.",
-        principalRemarks = "Leave sanctioned by Principal.",
-        appliedDate = "25 Oct 2026"
-      ),
-      LeaveApplication(
-        id = "leave-104",
-        studentId = "stud-7",
-        studentName = "Tharun M.",
-        grade = "12",
-        section = "B",
-        parentId = "user-parent-1",
-        parentName = "Murugan P.",
-        startDate = "05 Nov 2026",
-        endDate = "06 Nov 2026",
-        reason = "State Level Science & Physics Olympiad",
-        status = LeaveStatus.APPROVED.name,
-        teacherRemarks = "Selected to represent JMHSS in State Olympiad.",
-        principalRemarks = "Duty leave sanctioned. All the best to student.",
-        appliedDate = "28 Oct 2026"
-      ),
-      LeaveApplication(
-        id = "leave-105",
-        studentId = "stud-8",
-        studentName = "Yazhini M.",
-        grade = "4",
-        section = "C",
-        parentId = "user-parent-1",
-        parentName = "Murugan P.",
-        startDate = "03 Nov 2026",
-        endDate = "03 Nov 2026",
-        reason = "Dental checkup and clinic visit",
-        status = LeaveStatus.PENDING_TEACHER.name,
-        appliedDate = "29 Oct 2026"
-      )
-    )
-
-    fun createInitialVanRoutes(): List<VanRoute> = listOf(
+    val demoRoutes = listOf(
       VanRoute(
-        id = "route-4",
-        routeNumber = "Route 04",
-        routeName = "Salem Junction - Ammapet - JMHSS Campus",
-        driverId = "user-driver-1",
-        driverName = "Thiru. Shanmugam K.",
-        driverPhone = "+91 97890 33445",
-        vehicleNumber = "TN 30 BD 4589",
+        id = "demo-route-1",
+        routeNumber = "Van 1",
+        routeName = "Van 1",
+        busName = "Van 1",
+        driverId = "demo-driver-1",
+        driverName = "Mr. Shanmugam V.",
+        driverPhone = "9789033445",
+        vehicleNumber = "TN 39 J 4401",
         isActive = true,
-        currentLat = 11.6643,
-        currentLng = 78.1460,
-        speedKmh = 34,
-        nextStop = "Ammapet Main Road",
-        stops = listOf(
-          "Salem Old Bus Stand",
-          "Ammapet Main Road",
-          "Ponnammapet Gate",
-          "Ayothiyapattinam",
-          "JMHSS Campus"
-        ),
-        studentsOnBoard = listOf("Kavin M.", "Nithya M.", "Vignesh S."),
+        currentLat = 11.0421,
+        currentLng = 77.3315,
+        speedKmh = 31,
+        nextStop = "Arulpuram Bus Stop",
+        stops = listOf("Veerapandi Ring Road", "Arulpuram Bus Stop", "Jayanthi Gardens", "JMHSS Campus"),
+        studentsOnBoard = listOf("Kavin R."),
         currentStopIndex = 1,
         isArrivedAtSchool = false
       ),
       VanRoute(
-        id = "route-2",
-        routeNumber = "Route 02",
-        routeName = "Hasthampatti - Gorimedu - JMHSS",
-        driverId = "driver-2",
-        driverName = "Thiru. Velusamy P.",
-        driverPhone = "+91 94421 88990",
-        vehicleNumber = "TN 30 AC 1204",
+        id = "demo-route-2",
+        routeNumber = "Van 2",
+        routeName = "Van 2",
+        busName = "Van 2",
+        driverId = "demo-driver-2",
+        driverName = "Mr. Murugan P.",
+        driverPhone = "9789033446",
+        vehicleNumber = "TN 39 J 4402",
         isActive = true,
-        currentLat = 11.6780,
-        currentLng = 78.1520,
-        speedKmh = 28,
-        nextStop = "Fairlands Junction",
-        stops = listOf("Hasthampatti", "Fairlands", "Gorimedu", "JMHSS Campus"),
-        studentsOnBoard = listOf("Kavya R.", "Dharshan K."),
-        currentStopIndex = 1,
-        isArrivedAtSchool = false
-      ),
-      VanRoute(
-        id = "route-1",
-        routeNumber = "Route 01",
-        routeName = "Shevapet - Gugai - JMHSS Campus",
-        driverId = "driver-1",
-        driverName = "Thiru. Murugesan S.",
-        driverPhone = "+91 94422 11002",
-        vehicleNumber = "TN 30 EF 7721",
-        isActive = true,
-        currentLat = 11.6510,
-        currentLng = 78.1380,
-        speedKmh = 30,
-        nextStop = "Gugai Roundana",
-        stops = listOf("Shevapet", "Gugai", "Line Medu", "JMHSS Campus"),
-        studentsOnBoard = listOf("Aarav K.", "Priya R."),
-        currentStopIndex = 1,
-        isArrivedAtSchool = false
-      ),
-      VanRoute(
-        id = "route-3",
-        routeNumber = "Route 03",
-        routeName = "Suramangalam - Junction - JMHSS",
-        driverId = "driver-3",
-        driverName = "Thiru. Kaliappan R.",
-        driverPhone = "+91 94423 33445",
-        vehicleNumber = "TN 30 GH 9901",
-        isActive = false,
-        currentLat = 11.6680,
-        currentLng = 78.1250,
-        speedKmh = 0,
-        nextStop = "At Depot / Standby",
-        stops = listOf("Suramangalam", "Salem Junction", "Depot", "JMHSS Campus"),
+        currentLat = 10.9985,
+        currentLng = 77.2912,
+        speedKmh = 36,
+        nextStop = "Palladam Road Junction",
+        stops = listOf("Palladam Road Junction", "Arulpuram Bus Stop", "JMHSS Campus"),
         studentsOnBoard = emptyList(),
         currentStopIndex = 0,
         isArrivedAtSchool = false
+      ),
+      VanRoute(
+        id = "demo-route-3",
+        routeNumber = "Van 3",
+        routeName = "Van 3",
+        busName = "Van 3",
+        driverId = "",
+        driverName = "Standby Driver",
+        driverPhone = "9789033449",
+        vehicleNumber = "TN 39 J 4403",
+        isActive = false,
+        currentLat = 11.0545,
+        currentLng = 77.3482,
+        speedKmh = 0,
+        nextStop = "JMHSS Campus",
+        stops = listOf("Tiruppur Old Bus Stand", "Kangeyam Road", "JMHSS Campus"),
+        studentsOnBoard = emptyList(),
+        currentStopIndex = 0,
+        isArrivedAtSchool = true
       )
     )
 
-    fun createInitialTeacherAttendance(): Map<String, Boolean> = mapOf(
-      "user-teacher-1" to true,  // Mrs. Revathi (10-A, Maths) - Present
-      "user-teacher-2" to true,  // Mrs. Sumathi (Pre-KG-A) - Present
-      "user-teacher-3" to true,  // Mrs. Lakshmi (LKG-A) - Present
-      "user-teacher-4" to true,  // Mrs. Mary (UKG-B) - Present
-      "user-teacher-5" to true,  // Mrs. Geetha (1-A) - Present
-      "user-teacher-6" to true,  // Mr. Balaji (11-A, Physics) - Present
-      "user-teacher-7" to false, // Mrs. Shanthi (12-A, Chemistry) - On Medical Leave
-      "user-teacher-8" to true,  // Mr. Prakash (9-B, Biology) - Present
-      "user-teacher-9" to true,  // Mrs. Meenakshi (8-A, Tamil) - Present
-      "user-teacher-10" to true, // Mr. David (7-B, English) - Present
-      "user-teacher-11" to true, // Thiru. Raja (Sports / PE) - Present
-      "user-teacher-12" to true  // Mrs. Priya (Computer Science) - Present
+    val demoMarks = listOf(
+      ExamMark("demo-m-1", "demo-stud-1", "Kavin R.", "10", "A", "Unit Test 1", mapOf("Mathematics" to 86, "Science" to 82, "English" to 84, "Tamil" to 88), 340, 400, 85f, "A"),
+      ExamMark("demo-m-2", "demo-stud-1", "Kavin R.", "10", "A", "Quarterly Exam", mapOf("Mathematics" to 92, "Science" to 88, "English" to 89, "Tamil" to 91), 360, 400, 90f, "A+"),
+      ExamMark("demo-m-3", "demo-stud-1", "Kavin R.", "10", "A", "Mid-Term", mapOf("Mathematics" to 95, "Science" to 91, "English" to 90, "Tamil" to 92), 368, 400, 92f, "A+"),
+      ExamMark("demo-m-4", "demo-stud-4", "Niharika S.", "8", "A", "Quarterly Exam", mapOf("English" to 91, "Mathematics" to 94, "Science" to 92), 277, 300, 92.3f, "A+")
     )
 
-    fun createInitialAccountLogs(): List<com.example.data.model.AccountCreationLog> = emptyList()
-
-    fun createInitialNotices(): List<SchoolNotice> = listOf(
-      SchoolNotice(
-        id = "notice-1",
-        title = "Annual Sports Meet 2026 - Track & Field Events",
-        content = "The 42nd JMHSS Annual Athletic Meet will be held on 14th November 2026 at the School Ground. House practice begins from Monday 4:00 PM. Parents are warmly invited.",
-        category = NoticeCategory.EVENT.name,
-        targetAudience = "ALL",
-        authorName = "Physical Education Department",
-        authorRole = "MANAGEMENT",
-        date = "25 Oct 2026",
-        eventDate = "14 Nov 2026"
-      ),
-      SchoolNotice(
-        id = "notice-2",
-        title = "Quarterly Exam Report Card & Parent-Teacher Meeting",
-        content = "Parent-Teacher meeting for Grades 6 through 12 is scheduled for Saturday, 31st October between 9:00 AM and 1:00 PM. Parents can collect detailed report cards and review child average marks.",
-        category = NoticeCategory.CIRCULAR.name,
-        targetAudience = "PARENTS",
-        authorName = "Principal's Office",
-        authorRole = "PRINCIPAL",
-        date = "26 Oct 2026",
-        eventDate = "31 Oct 2026"
-      ),
-      SchoolNotice(
-        id = "notice-3",
-        title = "Special Coaching Classes for Class 10 & 12 Board Exams",
-        content = "Morning revision classes in Mathematics and Science will commence at 8:00 AM sharp. School transport will ply 30 minutes early on specified routes.",
-        category = NoticeCategory.EXAM.name,
-        targetAudience = "TEACHERS",
-        authorName = "Academic Dean",
-        authorRole = "MANAGEMENT",
-        date = "24 Oct 2026"
-      )
+    val demoAtt = listOf(
+      AttendanceRecord("att-demo-stud-1-$todayDate", "demo-stud-1", "Kavin R.", "10", "A", todayDate, "FULL_DAY", AttendanceStatus.PRESENT.name, "", "demo-teacher-1"),
+      AttendanceRecord("att-demo-stud-2-$todayDate", "demo-stud-2", "Diya R.", "LKG", "A", todayDate, "FULL_DAY", AttendanceStatus.PRESENT.name, "", "demo-teacher-2"),
+      AttendanceRecord("att-demo-stud-3-$todayDate", "demo-stud-3", "Aarav S.", "10", "A", todayDate, "FULL_DAY", AttendanceStatus.ABSENT.name, "Family function", "demo-teacher-1"),
+      AttendanceRecord("att-demo-stud-4-$todayDate", "demo-stud-4", "Niharika S.", "8", "A", todayDate, "FULL_DAY", AttendanceStatus.PRESENT.name, "", "demo-teacher-2"),
+      AttendanceRecord("att-demo-stud-5-$todayDate", "demo-stud-5", "Pranav A.", "12", "A", todayDate, "FULL_DAY", AttendanceStatus.PRESENT.name, "", "demo-teacher-1")
     )
 
-    fun createInitialProgressReports(): List<com.example.data.model.DigitalProgressReport> = listOf(
-      com.example.data.model.DigitalProgressReport(
-        id = "report-stud-1-term1",
-        studentId = "stud-1",
-        studentName = "Kavin M.",
-        grade = "10",
-        section = "A",
-        examName = "Quarterly Board Preparation Assessment 2026",
-        term = "Term 1 (2026-2027)",
-        subjectMarks = mapOf(
-          "Tamil Language" to 92,
-          "English Core" to 88,
-          "Mathematics" to 96,
-          "Science (Theory & Lab)" to 94,
-          "Social Studies" to 91
-        ),
-        totalMarks = 461,
-        maxMarks = 500,
-        percentage = 92.2f,
-        gradeLetter = "A+",
-        qualitativeFeedback = "Kavin displays remarkable analytical aptitude in Mathematics and Science. He actively contributes to classroom discussions and shows consistent intellectual curiosity.",
-        academicStrengths = "Exceptional problem-solving in Coordinate Geometry, Trigonometry, and Science practical experiments.",
-        areasForImprovement = "Needs to allocate balanced time during descriptive English essay answers and practice neat diagram presentation in Biology.",
-        teacherConductRemarks = "Exemplary discipline, highly courteous to faculty, and maintains 100% attendance during morning assembly.",
-        teacherName = "Mrs. Revathi Ramanathan, M.Sc., B.Ed.",
-        teacherId = "user-teacher-1",
-        principalSignature = true,
-        reportDate = "28 Oct 2026",
-        isPublished = true
-      ),
-      com.example.data.model.DigitalProgressReport(
-        id = "report-stud-2-term1",
-        studentId = "stud-2",
-        studentName = "Nithya M.",
-        grade = "6",
-        section = "B",
-        examName = "Term 1 Summative Assessment 2026",
-        term = "Term 1 (2026-2027)",
-        subjectMarks = mapOf(
-          "Tamil" to 95,
-          "English" to 94,
-          "Mathematics" to 92,
-          "General Science" to 96,
-          "Social Science" to 95
-        ),
-        totalMarks = 472,
-        maxMarks = 500,
-        percentage = 94.4f,
-        gradeLetter = "A+",
-        qualitativeFeedback = "Nithya is a vibrant and creative learner. Her reading comprehension in Tamil and English is outstanding.",
-        academicStrengths = "Outstanding linguistic expression, creative storytelling, and project presentation in Environmental Science.",
-        areasForImprovement = "Can practice more mental arithmetic drills for faster speed during multi-digit multiplications.",
-        teacherConductRemarks = "Very helpful to classmates, respectful to teachers, maintains clean class notebooks and punctual homework completion.",
-        teacherName = "Mrs. V. Sangeetha, M.A., B.Ed.",
-        teacherId = "user-teacher-2",
-        principalSignature = true,
-        reportDate = "28 Oct 2026",
-        isPublished = true
-      )
+    val demoLeaves = listOf(
+      LeaveApplication("demo-leave-1", "demo-stud-3", "Aarav S.", "10", "A", "demo-parent-2", "Mr. Senthil Kumar N.", todayDisplay, todayDisplay, "Attending family wedding in Coimbatore", LeaveStatus.PENDING_TEACHER.name, "", "", todayDisplay),
+      LeaveApplication("demo-leave-2", "demo-stud-1", "Kavin R.", "10", "A", "demo-parent-1", "Mrs. Kavitha Ramesh", "20 Nov 2026", "21 Nov 2026", "District Badminton Tournament", LeaveStatus.PENDING_PRINCIPAL.name, "Verified by Class Teacher — sports representation", "", todayDisplay)
     )
 
-    fun createInitialExamSchedules(): List<com.example.data.model.ExamScheduleItem> = listOf(
-      com.example.data.model.ExamScheduleItem(
-        id = "exam-10-1",
-        examTitle = "Half-Yearly Examination 2026",
-        grade = "10",
-        subject = "Tamil (Paper I & II)",
-        examDate = "16 Nov 2026",
-        dayName = "Monday",
-        sessionTime = "10:00 AM - 01:00 PM",
-        syllabusScope = "Units 1 to 5 • Full Grammar & Prose Portions",
-        roomNumber = "Hall 2B (Block A)",
-        maxMarks = 100,
-        instructions = "Arrive by 09:30 AM with JMHSS uniform and blue/black ballpoint pens."
-      ),
-      com.example.data.model.ExamScheduleItem(
-        id = "exam-10-2",
-        examTitle = "Half-Yearly Examination 2026",
-        grade = "10",
-        subject = "English Language & Literature",
-        examDate = "18 Nov 2026",
-        dayName = "Wednesday",
-        sessionTime = "10:00 AM - 01:00 PM",
-        syllabusScope = "Prose, Poetry, Supplementary Reader & Formal Letter Writing",
-        roomNumber = "Hall 2B (Block A)",
-        maxMarks = 100,
-        instructions = "Strict adherence to word counts in essay sections."
-      ),
-      com.example.data.model.ExamScheduleItem(
-        id = "exam-10-3",
-        examTitle = "Half-Yearly Examination 2026",
-        grade = "10",
-        subject = "Mathematics",
-        examDate = "20 Nov 2026",
-        dayName = "Friday",
-        sessionTime = "10:00 AM - 01:00 PM",
-        syllabusScope = "Relations, Algebra, Geometry, Coordinate Geometry & Trigonometry",
-        roomNumber = "Hall 2B (Block A)",
-        maxMarks = 100,
-        instructions = "Bring geometry box and 2mm graph sheets. Calculators are strictly prohibited."
-      ),
-      com.example.data.model.ExamScheduleItem(
-        id = "exam-10-4",
-        examTitle = "Half-Yearly Examination 2026",
-        grade = "10",
-        subject = "Science (Physics, Chemistry, Biology)",
-        examDate = "23 Nov 2026",
-        dayName = "Monday",
-        sessionTime = "10:00 AM - 01:00 PM",
-        syllabusScope = "Laws of Motion, Periodic Classification, Genetics & Life Processes",
-        roomNumber = "Hall 2B (Block A)",
-        maxMarks = 100,
-        instructions = "Neat ray diagrams and balanced chemical equations carry marks."
-      ),
-      com.example.data.model.ExamScheduleItem(
-        id = "exam-10-5",
-        examTitle = "Half-Yearly Examination 2026",
-        grade = "10",
-        subject = "Social Science",
-        examDate = "25 Nov 2026",
-        dayName = "Wednesday",
-        sessionTime = "10:00 AM - 01:00 PM",
-        syllabusScope = "Indian Nationalism, Geography of India & Indian Constitution",
-        roomNumber = "Hall 2B (Block A)",
-        maxMarks = 100,
-        instructions = "India outline map marking will be provided with question paper."
-      ),
-      com.example.data.model.ExamScheduleItem(
-        id = "exam-6-1",
-        examTitle = "Half-Yearly Examination 2026",
-        grade = "6",
-        subject = "Mathematics & Science",
-        examDate = "17 Nov 2026",
-        dayName = "Tuesday",
-        sessionTime = "09:30 AM - 12:30 PM",
-        syllabusScope = "Fractions, Decimals, Basic Geometry & Plant Anatomy",
-        roomNumber = "Hall 1A (Junior Block)",
-        maxMarks = 80,
-        instructions = "Bring colored pencils for science diagrams."
-      )
+    val demoNotices = listOf(
+      SchoolNotice("demo-notice-1", "Quarterly Open House & PTA Meet", "Parents of Classes LKG to 12 are invited to meet Class & Subject Teachers this Saturday from 09:30 AM to 01:00 PM at Jayanthi Gardens Campus.", NoticeCategory.EVENT.name, "ALL", listOf("All"), "Dr. S. Padmavathi", "Principal", todayDisplay, "Saturday"),
+      SchoolNotice("demo-notice-2", "Tamil Nadu Matriculation Practical Timetable", "Class 10 & 12 lab practical sessions commence next Monday at 09:00 AM.", NoticeCategory.EXAM.name, "PARENTS", listOf("10-A", "12-A"), "Mr. M. Karthikeyan", "Office Superintendent", todayDisplay, null)
     )
 
-    fun createInitialGradeAnnouncements(): List<com.example.data.model.GradeAnnouncement> = listOf(
-      com.example.data.model.GradeAnnouncement(
-        id = "ann-1",
-        title = "URGENT: Mathematics Revision Portions & Graph Sheets",
-        message = "All Grade 10 students must bring 2mm centimeter graph sheets and geometry sets for tomorrow's revision test in Hall 2B. Revision begins at 09:00 AM.",
-        senderName = "Mrs. Revathi Ramanathan",
-        senderRole = "TEACHER",
-        senderId = "user-teacher-1",
-        targetGrade = "10",
-        targetSection = "All",
-        priority = com.example.data.model.MessagePriority.URGENT.name,
-        dateStr = "Today, 08:30 AM"
-      ),
-      com.example.data.model.GradeAnnouncement(
-        id = "ann-2",
-        title = "Quarterly Fee Receipts & Hall Ticket Issuance",
-        message = "Parents of Grade 10 & 12 can collect the official November examination hall tickets from the Administrative Office counter (Room 102) between 09:00 AM and 04:30 PM.",
-        senderName = "Thiru. S. Ramanathan",
-        senderRole = "MANAGEMENT",
-        senderId = "user-management-1",
-        targetGrade = "10",
-        targetSection = "All",
-        priority = com.example.data.model.MessagePriority.IMPORTANT.name,
-        dateStr = "Yesterday, 03:15 PM"
-      ),
-      com.example.data.model.GradeAnnouncement(
-        id = "ann-3",
-        title = "District Science & Mathematics Talent Fair",
-        message = "Selected science models and working prototypes from Grade 9 & 10 will represent Jayanthi Matric at the Tirupur District Science Exhibition.",
-        senderName = "Dr. A. Senthil Kumar (Principal)",
-        senderRole = "PRINCIPAL",
-        senderId = "user-principal-1",
-        targetGrade = "All",
-        targetSection = "All",
-        priority = com.example.data.model.MessagePriority.NORMAL.name,
-        dateStr = "28 Oct 2026"
-      )
+    val demoHomework = listOf(
+      com.example.data.model.HomeworkAssignment("demo-hw-1", "Quadratic Equations Exercise 4.2", "Mathematics", "Solve Problems 1 to 10 neatly in Homework Notebook.", listOf("10-A"), "demo-teacher-1", "Prof. K. Sundararajan", todayDate, todayDate, "HIGH", "Remember: x = (-b ± √(b² - 4ac)) / 2a"),
+      com.example.data.model.HomeworkAssignment("demo-hw-2", "English Comprehension Passage", "English", "Read Lesson 3 and answer questions A & B.", listOf("8-A", "LKG-A"), "demo-teacher-2", "Mrs. Meenakshi S.", todayDate, todayDate, "NORMAL", "")
     )
 
-    fun createInitialStaffContacts(): List<com.example.data.model.StaffContact> = listOf(
-      com.example.data.model.StaffContact(
-        id = "staff-principal",
-        name = "Dr. A. Senthil Kumar, M.Ed., Ph.D.",
-        designation = "Principal • Executive Head",
-        role = UserRole.PRINCIPAL,
-        phone = "+91 98400 99881",
-        email = "principal@jmhss.edu.in",
-        availableTime = "09:00 AM - 04:30 PM (Prior appointment recommended)"
-      ),
-      com.example.data.model.StaffContact(
-        id = "staff-t1",
-        name = "Mrs. Revathi Ramanathan, M.Sc., B.Ed.",
-        designation = "Class Teacher • Grade 10-A",
-        role = UserRole.TEACHER,
-        phone = "+91 94432 11223",
-        email = "revathi.teacher@jmhss.edu.in",
-        assignedClass = "10-A",
-        subjects = "Mathematics, Higher Mathematics",
-        availableTime = "08:30 AM - 04:30 PM",
-        isPrimaryClassTeacher = true
-      ),
-      com.example.data.model.StaffContact(
-        id = "staff-t2",
-        name = "Mrs. V. Sangeetha, M.A., B.Ed.",
-        designation = "Class Teacher • Grade 6-B",
-        role = UserRole.TEACHER,
-        phone = "+91 98428 77655",
-        email = "sangeetha.teacher@jmhss.edu.in",
-        assignedClass = "6-B",
-        subjects = "English, Social Science",
-        availableTime = "08:30 AM - 04:30 PM",
-        isPrimaryClassTeacher = true
-      ),
-      com.example.data.model.StaffContact(
-        id = "staff-t3",
-        name = "Mr. K. Manickam, M.Sc., M.Phil.",
-        designation = "Subject Teacher • Science",
-        role = UserRole.TEACHER,
-        phone = "+91 97899 44321",
-        email = "manickam.science@jmhss.edu.in",
-        assignedClass = "10-A, 10-B, 9-A",
-        subjects = "Physics & Chemistry Lab",
-        availableTime = "09:30 AM - 03:30 PM"
-      ),
-      com.example.data.model.StaffContact(
-        id = "staff-t4",
-        name = "Pulavar M. Arumugam, M.A., B.Ed.",
-        designation = "Subject Teacher • Tamil",
-        role = UserRole.TEACHER,
-        phone = "+91 94431 88992",
-        email = "arumugam.tamil@jmhss.edu.in",
-        assignedClass = "10-A, 10-B, 9-B",
-        subjects = "Tamil Language & Literature",
-        availableTime = "09:00 AM - 04:00 PM"
-      ),
-      com.example.data.model.StaffContact(
-        id = "staff-mgmt",
-        name = "Thiru. S. Ramanathan (Senior Clerk)",
-        designation = "School Administrative Office Staff",
-        role = UserRole.MANAGEMENT,
-        phone = "+91 94440 55667",
-        email = "office@jmhss.edu.in",
-        availableTime = "08:00 AM - 05:30 PM (Admissions, Fee Records & TC)"
-      ),
-      com.example.data.model.StaffContact(
-        id = "staff-driver",
-        name = "Thiru. Shanmugam K.",
-        designation = "School Van Driver • Route 04",
-        role = UserRole.DRIVER,
-        phone = "+91 97890 33445",
-        email = "transport@jmhss.edu.in",
-        availableTime = "06:30 AM - 06:00 PM (Active Bus Duty)"
-      )
+    val demoReports = listOf(
+      com.example.data.model.DigitalProgressReport("demo-rep-1", "demo-stud-1", "Kavin R.", "10", "A", "Quarterly Assessment", "Term 1 (2026-27)", mapOf("Mathematics" to 92, "Science" to 88, "English" to 89, "Tamil" to 91), 360, 400, 90f, "A+", "Consistent analytical problem-solving in Mathematics and Physics lab.", "Algebra, Trigonometry, Laboratory skills", "Descriptive essay pacing", "Excellent conduct", "Prof. K. Sundararajan", "demo-teacher-1", true, todayDisplay, true)
     )
+
+    val demoExams = listOf(
+      com.example.data.model.ExamScheduleItem("demo-ex-1", "Half-Yearly Examination", "10", "Mathematics", "2026-12-10", "Thursday", "10:00 AM - 01:00 PM", "Units 1 to 8 Complete", "Hall 2A", 100),
+      com.example.data.model.ExamScheduleItem("demo-ex-2", "Half-Yearly Examination", "10", "Science", "2026-12-12", "Saturday", "10:00 AM - 01:00 PM", "Physics + Chemistry + Bio", "Hall 2A", 100)
+    )
+
+    _allUsers.value = listOf(principalUser, correspondentUser, staffUser, teacher1, teacher2, driver1, driver2, parent1, parent2, parent3)
+    _students.value = demoStudents
+    _vanRoutes.value = demoRoutes
+    _allActiveBusNames.value = listOf("Van 1", "Van 2", "Van 3")
+    _attendanceRecords.value = demoAtt
+    _examMarks.value = demoMarks
+    _leaves.value = demoLeaves
+    _notices.value = demoNotices
+    _homework.value = demoHomework
+    _progressReports.value = demoReports
+    _examSchedules.value = demoExams
+    _teacherAttendance.value = mapOf("demo-teacher-1" to true, "demo-teacher-2" to true)
+    _notifications.value = listOf(
+      "✨ Demo Sandbox Ready: Tiruppur JMHSS sample classes, live buses (Van 1, Van 2), and multi-role portals loaded."
+    )
+    rebuildStaffContacts(persistToCloud = false)
   }
 }
+
 

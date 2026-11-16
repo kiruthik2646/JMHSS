@@ -62,8 +62,8 @@ data class ChildRegistrationData(
   val section: String = "A",
   val gender: String = "Male", // "Male" or "Female"
   val usesSchoolVan: Boolean = true,
-  val vanName: String = "", // e.g. "Van 01 - Palladam Route"
-  val vanStop: String = "Ammapet Main Road"
+  val vanName: String = "",
+  val vanStop: String = ""
 )
 
 object SchoolConstants {
@@ -162,7 +162,6 @@ data class UserProfile(
       if (classTeacherFor.isNotBlank()) list.add(classTeacherFor)
       subjectClasses.forEach { if (!list.contains(it)) list.add(it) }
       assignedClasses.forEach { if (!list.contains(it)) list.add(it) }
-      if (list.isEmpty()) list.add("10-A")
       return list
     }
 }
@@ -182,7 +181,9 @@ data class Student(
   val vanStop: String = "",
   val rollNo: Int = 1,
   val isPresentToday: Boolean = true,
-  val attendanceRate: Float = 94.5f
+  val attendanceRate: Float = 0f,
+  val usesSchoolVan: Boolean = vanRouteId.isNotBlank(),
+  val vanName: String = ""
 ) {
   val classSection: String
     get() = "$grade-$section"
@@ -301,13 +302,13 @@ data class LeaveApplication(
 @IgnoreExtraProperties
 data class VanStopCoordinate(
   val stopName: String = "",
-  val latitude: Double = 11.6540,
-  val longitude: Double = 78.1720,
+  val latitude: Double = 11.0545,
+  val longitude: Double = 77.3482,
   val geofenceRadiusMeters: Double = 500.0,
   val landmark: String = ""
 )
 
-object SalemTransportLocations {
+object TiruppurTransportLocations {
   val STOPS: Map<String, VanStopCoordinate> = mapOf(
     // Tiruppur Campus & Environs (Jayanthi Gardens, Arulpuram, Palladam Road)
     "JMHSS Campus" to VanStopCoordinate("JMHSS Campus", 11.0545, 77.3482, 500.0, "Jayanthi Gardens, Palladam Road"),
@@ -316,25 +317,13 @@ object SalemTransportLocations {
     "Palladam Road Junction" to VanStopCoordinate("Palladam Road Junction", 10.9985, 77.2912, 500.0, "Palladam Highway Entry"),
     "Veerapandi Ring Road" to VanStopCoordinate("Veerapandi Ring Road", 11.0645, 77.3410, 500.0, "Veerapandi Main Arch"),
     "Tiruppur Old Bus Stand" to VanStopCoordinate("Tiruppur Old Bus Stand", 11.1085, 77.3411, 500.0, "Town Railway Station Link"),
-    "Kangeyam Road" to VanStopCoordinate("Kangeyam Road", 11.0920, 77.3620, 500.0, "Kangeyam Road Signal"),
-    "Van 01 Stop" to VanStopCoordinate("Van 01 Stop", 11.0421, 77.3315, 500.0, "Arulpuram Palladam Sector"),
-    "Van 02 Stop" to VanStopCoordinate("Van 02 Stop", 11.0645, 77.3410, 500.0, "Veerapandi Sector"),
-    "Van 04 Stop" to VanStopCoordinate("Van 04 Stop", 10.9985, 77.2912, 500.0, "Palladam Route Sector"),
-    // Historical backward-compatibility keys
-    "Salem Old Bus Stand" to VanStopCoordinate("Salem Old Bus Stand", 11.6583, 78.1585, 500.0, "Town Railway Station Link"),
-    "Ammapet Main Road" to VanStopCoordinate("Ammapet Main Road", 11.6540, 78.1720, 500.0, "Near Mariamman Temple Arch"),
-    "Ponnammapet Gate" to VanStopCoordinate("Ponnammapet Gate", 11.6590, 78.1810, 500.0, "Ponnammapet Railway Crossing"),
-    "Ayothiyapattinam" to VanStopCoordinate("Ayothiyapattinam", 11.6620, 78.1980, 500.0, "Harur Bypass Road"),
-    "Hasthampatti" to VanStopCoordinate("Hasthampatti", 11.6780, 78.1520, 500.0, "Hasthampatti Roundana"),
-    "Fairlands" to VanStopCoordinate("Fairlands", 11.6720, 78.1560, 500.0, "Fairlands Main Road"),
-    "Gorimedu" to VanStopCoordinate("Gorimedu", 11.6750, 78.1750, 500.0, "Govt Arts College Area")
+    "Kangeyam Road" to VanStopCoordinate("Kangeyam Road", 11.0920, 77.3620, 500.0, "Kangeyam Road Signal")
   )
 
   fun getCoordinatesForStop(stopName: String): Pair<Double, Double> {
     val stop = STOPS[stopName]
       ?: STOPS.entries.find { stopName.contains(it.key, ignoreCase = true) }?.value
-      ?: STOPS["Arulpuram Bus Stop"]
-      ?: STOPS["Ammapet Main Road"]!!
+      ?: STOPS["JMHSS Campus"]!!
     return Pair(stop.latitude, stop.longitude)
   }
 }
@@ -578,8 +567,8 @@ data class DigitalProgressReport(
   val qualitativeFeedback: String = "",
   val academicStrengths: String = "",
   val areasForImprovement: String = "",
-  val teacherConductRemarks: String = "Exemplary discipline and active classroom participation.",
-  val teacherName: String = "Mrs. Revathi Ramanathan",
+  val teacherConductRemarks: String = "",
+  val teacherName: String = "",
   val teacherId: String = "",
   val principalSignature: Boolean = true,
   val reportDate: String = "",

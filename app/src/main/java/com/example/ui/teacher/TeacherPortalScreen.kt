@@ -1,18 +1,25 @@
 package com.example.ui.teacher
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,42 +28,34 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Assignment
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FactCheck
-import androidx.compose.material.icons.filled.FormatQuote
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PostAdd
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Assignment
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.PostAdd
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Divider
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,38 +65,46 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
 import com.example.data.model.DigitalProgressReport
-import com.example.data.model.GradeAnnouncement
-import com.example.data.model.LeaveApplication
-import android.widget.Toast
-import androidx.compose.ui.platform.LocalContext
 import com.example.data.model.ExamMark
+import com.example.data.model.GradeAnnouncement
+import com.example.data.model.HomeworkAssignment
+import com.example.data.model.LeaveApplication
 import com.example.data.model.LeaveStatus
 import com.example.data.model.MessagePriority
+import com.example.data.model.NoticeCategory
+import com.example.data.model.SchoolNotice
 import com.example.data.model.Student
 import com.example.data.model.UserProfile
-import com.example.ui.components.AttendanceBadge
+import com.example.service.BirthdayNotificationHelper
+import com.example.ui.components.BadgeTone
 import com.example.ui.components.BirthdayGreetingCardDialog
 import com.example.ui.components.CelebratoryBirthdayBanner
 import com.example.ui.components.D3MarksTrendChart
+import com.example.ui.components.DialogHeader
+import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.LeaveStatusBadge
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.GoldContainer
-import com.example.ui.theme.SchoolMaroonDark
-import com.example.ui.theme.SchoolMaroonPrimary
-import com.example.ui.theme.StatusAbsentBg
-import com.example.ui.theme.StatusAbsentRed
-import com.example.ui.theme.StatusPendingAmber
-import com.example.ui.theme.StatusPendingBg
-import com.example.ui.theme.StatusPresentBg
-import com.example.ui.theme.StatusPresentGreen
+import com.example.ui.components.PremiumCard
+import com.example.ui.components.PremiumChip
+import com.example.ui.components.PremiumPrimaryButton
+import com.example.ui.components.PremiumRoleHeader
+import com.example.ui.components.PremiumScrollableTabBar
+import com.example.ui.components.PremiumSecondaryButton
+import com.example.ui.components.PremiumSubCard
+import com.example.ui.components.PremiumTabItem
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.StatusBadgePill
+import com.example.ui.components.premiumOutlinedTextFieldColors
+import com.example.ui.theme.appColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -111,8 +118,8 @@ fun TeacherPortalScreen(
   leaves: List<LeaveApplication>,
   progressReports: List<DigitalProgressReport> = emptyList(),
   gradeAnnouncements: List<GradeAnnouncement> = emptyList(),
-  homework: List<com.example.data.model.HomeworkAssignment> = emptyList(),
-  notices: List<com.example.data.model.SchoolNotice> = emptyList(),
+  homework: List<HomeworkAssignment> = emptyList(),
+  notices: List<SchoolNotice> = emptyList(),
   examMarks: List<ExamMark> = emptyList(),
   onMarkAttendance: (studentId: String, status: AttendanceStatus, reason: String) -> Unit,
   onAddMarks: (studentId: String, examName: String, marks: Map<String, Int>) -> Unit,
@@ -121,12 +128,15 @@ fun TeacherPortalScreen(
   onPublishGradeAnnouncement: (title: String, message: String, targetGrade: String, targetSection: String, priority: MessagePriority) -> Unit = { _, _, _, _, _ -> },
   onAssignHomework: (title: String, subject: String, description: String, targetClasses: List<String>, dueDate: String, priority: String, aiAssistance: String) -> Unit = { _, _, _, _, _, _, _ -> },
   onDeleteHomework: (String) -> Unit = {},
-  onPublishNotice: (title: String, content: String, category: com.example.data.model.NoticeCategory, audience: String, targetClasses: List<String>) -> Unit = { _, _, _, _, _ -> },
+  onPublishNotice: (title: String, content: String, category: NoticeCategory, audience: String, targetClasses: List<String>) -> Unit = { _, _, _, _, _ -> },
   onDraftCircularWithAi: (topic: String, audience: String, details: String, onResult: (String) -> Unit) -> Unit = { _, _, _, _ -> },
   onUpdateTeacherAssignments: (isClassTeacher: Boolean, classTeacherClass: String, subjectClasses: List<String>, classSubjectsMap: Map<String, String>) -> Unit = { _, _, _, _ -> },
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
+  val colors = MaterialTheme.appColors
+  val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
   var selectedTab by remember { mutableIntStateOf(0) }
   var showMarksDialog by remember { mutableStateOf(false) }
   var marksPreSelectedStudentId by remember { mutableStateOf<String?>(null) }
@@ -134,32 +144,57 @@ fun TeacherPortalScreen(
   var showHomeworkDialog by remember { mutableStateOf(false) }
   var showCircularDialog by remember { mutableStateOf(false) }
   var selectedBirthdayStudent by remember { mutableStateOf<Student?>(null) }
+  var studentToContact by remember { mutableStateOf<Student?>(null) }
 
   // Teaching Load Configuration State
   var isClassTeacherState by remember(teacher) { mutableStateOf(teacher.classTeacherFor.isNotBlank()) }
-  var classTeacherClassState by remember(teacher) { mutableStateOf(teacher.classTeacherFor.ifBlank { "10-A" }) }
-  var selectedSubjectClassesState by remember(teacher) { mutableStateOf(teacher.subjectClasses.ifEmpty { listOf("10-A", "9-A") }.toSet()) }
+  var classTeacherClassState by remember(teacher) { mutableStateOf(teacher.classTeacherFor) }
+  var selectedSubjectClassesState by remember(teacher) { mutableStateOf(teacher.subjectClasses.toSet()) }
   var classSubjectsMapState by remember(teacher) { mutableStateOf(teacher.classSubjectsMap) }
 
-  // Multi-Class Teaching Load Support
   val allTeacherClasses = remember(teacher, selectedSubjectClassesState, classTeacherClassState, isClassTeacherState) {
     val classes = mutableListOf<String>()
     if (isClassTeacherState && classTeacherClassState.isNotBlank()) {
       classes.add(classTeacherClassState)
     }
     classes.addAll(selectedSubjectClassesState)
-    classes.distinct().ifEmpty { listOf("10-A") }
+    classes.distinct()
   }
   var activeClass by remember {
-    mutableStateOf(teacher.classTeacherFor.ifBlank { allTeacherClasses.firstOrNull() ?: "10-A" })
+    mutableStateOf(teacher.classTeacherFor.ifBlank { allTeacherClasses.firstOrNull() ?: "" })
+  }
+  LaunchedEffect(allTeacherClasses) {
+    if (activeClass.isBlank() || (allTeacherClasses.isNotEmpty() && !allTeacherClasses.contains(activeClass))) {
+      activeClass = allTeacherClasses.firstOrNull() ?: ""
+    }
   }
 
+  val isClassTeacherForActive = activeClass.isNotBlank() &&
+    teacher.classTeacherFor.isNotBlank() &&
+    teacher.classTeacherFor.equals(activeClass, ignoreCase = true)
 
-  val isClassTeacherForActive = teacher.classTeacherFor.isNotBlank() && teacher.classTeacherFor.equals(activeClass, ignoreCase = true)
+  val classStudents = if (activeClass.isBlank()) {
+    students
+  } else {
+    students.filter {
+      val studentClass = "${it.grade}-${it.section}".trim()
+      studentClass.equals(activeClass, ignoreCase = true) ||
+        it.classSection.equals(activeClass, ignoreCase = true) ||
+        (it.grade.isNotBlank() && (activeClass.equals(it.grade, ignoreCase = true) || activeClass.startsWith("${it.grade}-", ignoreCase = true)))
+    }
+  }
 
-  val classStudents = students.filter {
-    val studentClass = "${it.grade}-${it.section}".trim()
-    studentClass.equals(activeClass, ignoreCase = true) || (it.grade.isNotBlank() && activeClass.startsWith(it.grade))
+  val pendingLeaveCount = leaves.count { it.leaveStatus == LeaveStatus.PENDING_TEACHER }
+  val tabs = remember(pendingLeaveCount) {
+    listOf(
+      PremiumTabItem("Attendance", Icons.Outlined.FactCheck, "tab_teacher_att"),
+      PremiumTabItem("Marks Entry", Icons.Outlined.School, "tab_teacher_marks"),
+      PremiumTabItem("Leaves", Icons.Outlined.Assignment, "tab_teacher_leaves", pendingLeaveCount),
+      PremiumTabItem("Progress Reports", Icons.Outlined.PostAdd, "tab_teacher_reports"),
+      PremiumTabItem("Announcements", Icons.Outlined.Campaign, "tab_teacher_broadcast"),
+      PremiumTabItem("Homework & Circulars", Icons.Outlined.Assignment, "tab_teacher_homework"),
+      PremiumTabItem("Teaching Load", Icons.Outlined.Tune, "tab_teacher_classes_config")
+    )
   }
 
   Column(
@@ -167,53 +202,39 @@ fun TeacherPortalScreen(
       .fillMaxSize()
       .background(MaterialTheme.colorScheme.background)
   ) {
-    // 1. Teacher Header Banner
-    Surface(
-      color = SchoolMaroonPrimary.copy(alpha = 0.08f),
-      modifier = Modifier.fillMaxWidth()
+    // 1. Faculty Header + Teaching Load Selector
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-      Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
+      val subtitleText = buildString {
+        if (teacher.classTeacherFor.isNotBlank()) append("Class Teacher: ${teacher.classTeacherFor} • ")
+        append(if (teacher.subjectSpecialization.isNotBlank()) teacher.subjectSpecialization else "Faculty Portal")
+      }
+      PremiumRoleHeader(
+        roleLabel = "Faculty ID: ${teacher.id.take(8)}",
+        title = teacher.name.ifBlank { "Faculty Member" },
+        subtitle = subtitleText,
+        icon = Icons.Outlined.School
+      )
+
+      Spacer(modifier = Modifier.height(10.dp))
+
+      if (allTeacherClasses.isEmpty()) {
+        PremiumSubCard(
+          containerColor = colors.warningContainer,
+          borderColor = colors.warning.copy(alpha = 0.45f),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+          onClick = { selectedTab = 6 }
         ) {
-          Column {
-            Text(
-              text = teacher.name,
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-              color = SchoolMaroonPrimary
-            )
-            Text(
-              text = buildString {
-                if (teacher.classTeacherFor.isNotBlank()) append("Class Teacher: ${teacher.classTeacherFor} • ")
-                append(if (teacher.subjectSpecialization.isNotBlank()) teacher.subjectSpecialization else "Mathematics")
-              },
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-          }
-
-          Surface(shape = RoundedCornerShape(10.dp), color = GoldContainer) {
-            Text(
-              text = "Faculty ID: ${teacher.id.take(8)}",
-              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-              color = SchoolMaroonDark,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-          }
+          Text(
+            text = "No classes configured yet — Tap here or open Teaching Load to assign your classes.",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.textPrimary
+          )
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Multi-Class Switcher Chips
-        Text(
-          text = "Teaching Load (${allTeacherClasses.size} Classes Handled):",
-          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-          color = SchoolMaroonPrimary
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-
+      } else {
         Row(
           modifier = Modifier
             .fillMaxWidth()
@@ -223,237 +244,277 @@ fun TeacherPortalScreen(
           allTeacherClasses.forEach { cls ->
             val isSelected = activeClass == cls
             val isCT = teacher.classTeacherFor.equals(cls, ignoreCase = true)
-            Surface(
-              shape = RoundedCornerShape(14.dp),
-              color = if (isSelected) SchoolMaroonPrimary else MaterialTheme.colorScheme.surface,
-              border = if (isSelected) null else BorderStroke(1.dp, Color(0xFFCBD5E1)),
-              modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .clickable { activeClass = cls }
-                .testTag("class_selector_chip_$cls")
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Text(
-                  text = if (isCT) "🌟 Class $cls (Class Teacher)" else "📚 Class $cls",
-                  fontSize = 11.sp,
-                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                  color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                )
-              }
-            }
+            PremiumChip(
+              label = if (isCT) "Class $cls (CT)" else "Class $cls",
+              selected = isSelected,
+              onClick = { activeClass = cls },
+              icon = if (isCT) Icons.Outlined.StarOutline else Icons.Outlined.School,
+              modifier = Modifier.testTag("class_selector_chip_$cls")
+            )
           }
         }
       }
     }
 
-    // 2. Feature Tabs
-    ScrollableTabRow(
-      selectedTabIndex = selectedTab,
-      containerColor = MaterialTheme.colorScheme.surface,
-      contentColor = SchoolMaroonPrimary,
-      edgePadding = 0.dp,
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 6.dp)
-        .clip(RoundedCornerShape(12.dp))
-    ) {
-      Tab(
-        selected = selectedTab == 0,
-        onClick = { selectedTab = 0 },
-        text = { Text("Attendance", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-        icon = { Icon(Icons.Default.FactCheck, null, modifier = Modifier.size(16.dp)) },
-        modifier = Modifier.testTag("tab_teacher_att")
-      )
-      Tab(
-        selected = selectedTab == 1,
-        onClick = { selectedTab = 1 },
-        text = { Text("Marks Entry", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-        icon = { Icon(Icons.Default.School, null, modifier = Modifier.size(16.dp)) },
-        modifier = Modifier.testTag("tab_teacher_marks")
-      )
-      val pendingLeaveCount = leaves.count { it.leaveStatus == LeaveStatus.PENDING_TEACHER }
-      Tab(
-        selected = selectedTab == 2,
-        onClick = { selectedTab = 2 },
-        text = { Text(if (pendingLeaveCount > 0) "Leaves ($pendingLeaveCount)" else "Leaves", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-        icon = { Icon(Icons.Default.Assignment, null, modifier = Modifier.size(16.dp)) },
-        modifier = Modifier.testTag("tab_teacher_leaves")
-      )
-      Tab(
-        selected = selectedTab == 3,
-        onClick = { selectedTab = 3 },
-        text = { Text("Progress Reports", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-        icon = { Icon(Icons.Default.PostAdd, null, modifier = Modifier.size(16.dp)) },
-        modifier = Modifier.testTag("tab_teacher_reports")
-      )
-      Tab(
-        selected = selectedTab == 4,
-        onClick = { selectedTab = 4 },
-        text = { Text("Announcements", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-        icon = { Icon(Icons.Default.Campaign, null, modifier = Modifier.size(16.dp)) },
-        modifier = Modifier.testTag("tab_teacher_broadcast")
-      )
-      Tab(
-        selected = selectedTab == 5,
-        onClick = { selectedTab = 5 },
-        text = { Text("Homework & Circulars", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-        icon = { Icon(Icons.Default.Assignment, null, modifier = Modifier.size(16.dp)) },
-        modifier = Modifier.testTag("tab_teacher_homework")
-      )
-      Tab(
-        selected = selectedTab == 6,
-        onClick = { selectedTab = 6 },
-        text = { Text("Teaching Load", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-        icon = { Icon(Icons.Default.Tune, null, modifier = Modifier.size(16.dp)) },
-        modifier = Modifier.testTag("tab_teacher_classes_config")
-      )
-    }
+    // 2. Scrollable Tab Bar
+    PremiumScrollableTabBar(
+      tabs = tabs,
+      selectedIndex = selectedTab,
+      onSelectTab = { selectedTab = it }
+    )
 
-
+    // 3. Tab Content
     LazyColumn(
-      modifier = Modifier
-        .fillMaxSize()
-        .padding(horizontal = 16.dp)
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(
+        start = 16.dp,
+        end = 16.dp,
+        top = 14.dp,
+        bottom = 24.dp + navBarBottom
+      ),
+      verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      // TAB 0: Daily Attendance Register for Active Class
+      // TAB 0: Daily Attendance Register
       if (selectedTab == 0) {
         item {
           val todayMonthDay = SimpleDateFormat("MM-dd", Locale.getDefault()).format(Date())
           val classBirthdays = classStudents.filter { it.isBirthdayToday(todayMonthDay) }
           if (classBirthdays.isNotEmpty()) {
-            classBirthdays.forEach { bStudent ->
-              CelebratoryBirthdayBanner(
-                student = bStudent,
-                onResendPush = {
-                  com.example.service.BirthdayNotificationHelper.sendBirthdayPushNotification(
-                    context = context,
-                    student = bStudent,
-                    parentName = bStudent.parentName.ifEmpty { "Respected Parent" },
-                    forceResend = true
-                  )
-                  Toast.makeText(context, "Birthday push alert dispatched to ${bStudent.name}'s parent! 🎉", Toast.LENGTH_SHORT).show()
-                },
-                onViewCard = {
-                  selectedBirthdayStudent = bStudent
-                }
-              )
-              Spacer(modifier = Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              classBirthdays.forEach { bStudent ->
+                CelebratoryBirthdayBanner(
+                  student = bStudent,
+                  onResendPush = {
+                    BirthdayNotificationHelper.sendBirthdayPushNotification(
+                      context = context,
+                      student = bStudent,
+                      parentName = bStudent.parentName.ifEmpty { "Respected Parent" },
+                      forceResend = true
+                    )
+                    Toast.makeText(context, "Birthday greeting sent to ${bStudent.name}'s parent", Toast.LENGTH_SHORT).show()
+                  },
+                  onViewCard = { selectedBirthdayStudent = bStudent }
+                )
+              }
             }
+            Spacer(modifier = Modifier.height(10.dp))
           }
 
           val todayStr = SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()).format(Date())
-          Card(
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-          ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+          val presentCount = classStudents.count { it.isPresentToday }
+          val totalCount = classStudents.size
+          val percentage = if (totalCount > 0) (presentCount * 100) / totalCount else 0
+
+          PremiumCard {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "Class Attendance Register",
+                  style = MaterialTheme.typography.titleMedium,
+                  color = colors.textPrimary
+                )
+                Text(
+                  text = "$todayStr • Class $activeClass",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = colors.textSecondary
+                )
+              }
+              if (isClassTeacherForActive) {
+                StatusBadgePill(text = "Class Teacher", tone = BadgeTone.NAVY)
+              }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              AttendanceStatChip(
+                label = "Present",
+                value = "$presentCount / $totalCount",
+                bg = colors.successContainer,
+                fg = colors.success,
+                modifier = Modifier.weight(1f)
+              )
+              AttendanceStatChip(
+                label = "Absent",
+                value = "${totalCount - presentCount}",
+                bg = colors.errorContainer,
+                fg = colors.error,
+                modifier = Modifier.weight(1f)
+              )
+              AttendanceStatChip(
+                label = "Rate",
+                value = "$percentage%",
+                bg = colors.secondaryBlueContainer,
+                fg = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+              )
+            }
+          }
+        }
+
+        if (classStudents.isEmpty()) {
+          item {
+            EmptyStateCard(
+              icon = Icons.Outlined.FactCheck,
+              title = "No Students In Selected Class",
+              description = "Select another class above or enroll students into Class $activeClass."
+            )
+          }
+        } else {
+          items(classStudents) { student ->
+            val todayDateKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
+            val todayRecord = attendanceRecords.firstOrNull { it.studentId == student.id && it.date == todayDateKey }
+            val isLateToday = todayRecord?.status == AttendanceStatus.LATE.name
+            val monthlyRate = student.attendanceRate
+            val rateTone = when {
+              monthlyRate >= 90f -> BadgeTone.SUCCESS
+              monthlyRate >= 75f -> BadgeTone.WARNING
+              else -> BadgeTone.ERROR
+            }
+
+            PremiumCard(
+              contentPadding = PaddingValues(14.dp),
+              modifier = Modifier.testTag("teacher_att_row_${student.id}")
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  modifier = Modifier.weight(1f)
+                ) {
+                  Box(
+                    modifier = Modifier
+                      .size(38.dp)
+                      .clip(CircleShape)
+                      .background(
+                        when {
+                          isLateToday -> colors.warningContainer
+                          student.isPresentToday -> colors.successContainer
+                          else -> colors.errorContainer
+                        }
+                      ),
+                    contentAlignment = Alignment.Center
+                  ) {
+                    Text(
+                      text = "${student.rollNo}",
+                      style = MaterialTheme.typography.labelLarge,
+                      color = when {
+                        isLateToday -> colors.warning
+                        student.isPresentToday -> colors.success
+                        else -> colors.error
+                      }
+                    )
+                  }
+                  Spacer(modifier = Modifier.width(10.dp))
+                  Column {
+                    Text(
+                      text = student.name,
+                      style = MaterialTheme.typography.titleSmall,
+                      color = colors.textPrimary,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                      text = "Adm: ${student.admissionNo} • Parent: ${student.parentName.ifBlank { "Guardian" }}",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = colors.textSecondary,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                StatusBadgePill(
+                  text = "Monthly ${monthlyRate.toInt()}%",
+                  tone = rateTone
+                )
+              }
+
+              Spacer(modifier = Modifier.height(10.dp))
+
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
               ) {
-                Column {
-                  Text(text = "Class Attendance Register", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
-                  Text(text = "$todayStr • Class $activeClass", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Present / Late / Absent Segmented Controls
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  AttendanceToggleChip(
+                    code = "P",
+                    selected = student.isPresentToday && !isLateToday,
+                    activeColor = colors.success,
+                    onClick = {
+                      onMarkAttendance(student.id, AttendanceStatus.PRESENT, "")
+                      Toast.makeText(context, "${student.name} marked Present • Parent notified", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.testTag("mark_present_${student.id}")
+                  )
+                  AttendanceToggleChip(
+                    code = "L",
+                    selected = isLateToday,
+                    activeColor = colors.warning,
+                    onClick = {
+                      onMarkAttendance(student.id, AttendanceStatus.LATE, "Late Arrival")
+                      Toast.makeText(context, "${student.name} marked Late • Parent notified", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.testTag("mark_late_${student.id}")
+                  )
+                  AttendanceToggleChip(
+                    code = "A",
+                    selected = !student.isPresentToday,
+                    activeColor = colors.error,
+                    onClick = {
+                      onMarkAttendance(student.id, AttendanceStatus.ABSENT, "Absent")
+                      Toast.makeText(context, "${student.name} marked Absent • Parent notified", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.testTag("mark_absent_${student.id}")
+                  )
                 }
-                if (isClassTeacherForActive) {
-                  Surface(shape = RoundedCornerShape(8.dp), color = GoldContainer) {
-                    Text("Class Teacher Authorized", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SchoolMaroonDark, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                  }
-                }
-              }
 
-              Spacer(modifier = Modifier.height(10.dp))
-
-              val presentCount = classStudents.count { it.isPresentToday }
-              val totalCount = classStudents.size
-              val percentage = if (totalCount > 0) (presentCount * 100) / totalCount else 0
-
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                Surface(shape = RoundedCornerShape(8.dp), color = StatusPresentBg, modifier = Modifier.padding(4.dp)) {
-                  Text(text = "Present: $presentCount / $totalCount", color = StatusPresentGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                }
-                Surface(shape = RoundedCornerShape(8.dp), color = StatusAbsentBg, modifier = Modifier.padding(4.dp)) {
-                  Text(text = "Absent: ${totalCount - presentCount}", color = StatusAbsentRed, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                }
-                Surface(shape = RoundedCornerShape(8.dp), color = GoldContainer, modifier = Modifier.padding(4.dp)) {
-                  Text(text = "$percentage% Rate", color = SchoolMaroonDark, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                }
-              }
-            }
-          }
-          Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        items(classStudents) { student ->
-          Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("teacher_att_row_${student.id}")
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(12.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Box(
+                Surface(
+                  shape = RoundedCornerShape(10.dp),
+                  color = colors.secondaryBlueContainer,
                   modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(if (student.isPresentToday) StatusPresentBg else StatusAbsentBg),
-                  contentAlignment = Alignment.Center
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { studentToContact = student }
+                    .testTag("contact_parent_btn_${student.id}")
                 ) {
-                  Text(text = "${student.rollNo}", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = if (student.isPresentToday) StatusPresentGreen else StatusAbsentRed)
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                  Text(text = student.name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
-                  Text(text = "Adm: ${student.admissionNo} • Class ${student.classSection}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-              }
-
-              // Attendance Action Buttons
-              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Surface(
-                  shape = RoundedCornerShape(8.dp),
-                  color = if (student.isPresentToday) StatusPresentGreen else Color(0xFFF1F5F9),
-                  modifier = Modifier.clip(RoundedCornerShape(8.dp)).testTag("mark_present_${student.id}")
-                ) {
-                  TextButton(
-                    onClick = { onMarkAttendance(student.id, AttendanceStatus.PRESENT, "") },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                  Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
                   ) {
-                    Text(text = "P", fontWeight = FontWeight.Bold, color = if (student.isPresentToday) Color.White else Color(0xFF64748B))
-                  }
-                }
-
-                Surface(
-                  shape = RoundedCornerShape(8.dp),
-                  color = if (!student.isPresentToday) StatusAbsentRed else Color(0xFFF1F5F9),
-                  modifier = Modifier.clip(RoundedCornerShape(8.dp)).testTag("mark_absent_${student.id}")
-                ) {
-                  TextButton(
-                    onClick = { onMarkAttendance(student.id, AttendanceStatus.ABSENT, "Absent") },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                  ) {
-                    Text(text = "A", fontWeight = FontWeight.Bold, color = if (!student.isPresentToday) Color.White else Color(0xFF64748B))
+                    Icon(
+                      imageVector = Icons.Outlined.Phone,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                      text = "Contact Parent",
+                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                      color = MaterialTheme.colorScheme.primary
+                    )
                   }
                 }
               }
             }
           }
         }
-        item { Spacer(modifier = Modifier.height(24.dp)) }
       }
 
-      // TAB 1: Assessment Marks Entry & D3.js Trend Line
+      // TAB 1: Assessment Marks Entry & Trend Line
       if (selectedTab == 1) {
         val classMarks = examMarks.filter { em ->
           classStudents.any { s -> s.id == em.studentId || s.name.equals(em.studentName, ignoreCase = true) }
@@ -462,578 +523,529 @@ fun TeacherPortalScreen(
         item {
           D3MarksTrendChart(
             studentName = "Class $activeClass Academic Cohort",
-            examMarks = classMarks,
-            modifier = Modifier.padding(bottom = 12.dp)
+            examMarks = classMarks
           )
         }
 
         item {
-          Card(
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-          ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-              Text(
-                text = "Class $activeClass Marks Entry & Exam Grading",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = SchoolMaroonPrimary
-              )
-              Text(
-                text = "Record Unit & Term assessments with automatic grading and interactive D3 trend lines:",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-              )
-              Spacer(modifier = Modifier.height(12.dp))
-              Button(
-                onClick = {
-                  marksPreSelectedStudentId = null
-                  showMarksDialog = true
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth().testTag("open_marks_dialog_btn")
-              ) {
-                Icon(Icons.Default.School, null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Enter Exam Marks for Class $activeClass", fontWeight = FontWeight.Bold)
-              }
-            }
+          PremiumCard {
+            SectionHeader(
+              title = "Class $activeClass Marks Entry",
+              subtitle = "Record Unit & Term assessments with automatic grade calculation",
+              icon = Icons.Outlined.School
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            PremiumPrimaryButton(
+              text = "Enter Exam Marks for Class $activeClass",
+              onClick = {
+                marksPreSelectedStudentId = null
+                showMarksDialog = true
+              },
+              icon = Icons.Outlined.Add,
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("open_marks_dialog_btn")
+            )
           }
-          Spacer(modifier = Modifier.height(8.dp))
-          Text(
-            text = "Students in $activeClass (${classStudents.size})",
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = SchoolMaroonPrimary
+        }
+
+        item {
+          SectionHeader(
+            title = "Students in $activeClass (${classStudents.size})",
+            subtitle = "Tap Enter Mark to record scores for an individual student"
           )
         }
 
         items(classStudents) { student ->
           val studentMarks = examMarks.filter { it.studentId == student.id || it.studentName.equals(student.name, ignoreCase = true) }
-          Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("teacher_student_mark_card_${student.id}")
+          PremiumCard(
+            contentPadding = PaddingValues(14.dp),
+            modifier = Modifier.testTag("teacher_student_mark_card_${student.id}")
           ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-              ) {
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(text = "${student.rollNo}. ${student.name}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
-                  Text(text = "Adm No: ${student.admissionNo} • Attendance: ${student.attendanceRate}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-
-                Button(
-                  onClick = {
-                    marksPreSelectedStudentId = student.id
-                    showMarksDialog = true
-                  },
-                  colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
-                  shape = RoundedCornerShape(8.dp),
-                  modifier = Modifier.testTag("enter_mark_btn_${student.id}")
-                ) {
-                  Icon(Icons.Default.Edit, null, modifier = Modifier.size(14.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text("Enter Mark", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "${student.rollNo}. ${student.name}",
+                  style = MaterialTheme.typography.titleSmall,
+                  color = colors.textPrimary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                  text = "Adm No: ${student.admissionNo} • Attendance: ${student.attendanceRate.toInt()}%",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = colors.textSecondary
+                )
               }
+              Spacer(modifier = Modifier.width(8.dp))
+              Button(
+                onClick = {
+                  marksPreSelectedStudentId = student.id
+                  showMarksDialog = true
+                },
+                colors = ButtonDefaults.buttonColors(
+                  containerColor = MaterialTheme.colorScheme.primary,
+                  contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                  .defaultMinSize(minHeight = 40.dp)
+                  .testTag("enter_mark_btn_${student.id}")
+              ) {
+                Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Enter Mark", style = MaterialTheme.typography.labelMedium)
+              }
+            }
 
-              if (studentMarks.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                  modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                  horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                  studentMarks.takeLast(3).forEach { mark ->
-                    Surface(
-                      shape = RoundedCornerShape(6.dp),
-                      color = GoldContainer
-                    ) {
-                      Text(
-                        text = "${mark.examName}: ${mark.percentage}% (${mark.gradeLetter})",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = SchoolMaroonDark,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                      )
-                    }
-                  }
+            if (studentMarks.isNotEmpty()) {
+              Spacer(modifier = Modifier.height(10.dp))
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                studentMarks.takeLast(3).forEach { mark ->
+                  StatusBadgePill(
+                    text = "${mark.examName}: ${mark.percentage.toInt()}% (${mark.gradeLetter})",
+                    tone = BadgeTone.NAVY
+                  )
                 }
               }
             }
           }
         }
-        item { Spacer(modifier = Modifier.height(24.dp)) }
       }
 
       // TAB 2: Leave Review
       if (selectedTab == 2) {
         val classLeaves = leaves.filter { it.grade.isNotBlank() && activeClass.startsWith(it.grade) }
         item {
-          Text(text = "Student Leave Requests for Class $activeClass", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary, modifier = Modifier.padding(vertical = 8.dp))
+          SectionHeader(
+            title = "Student Leave Requests",
+            subtitle = "Class $activeClass applications awaiting review"
+          )
         }
 
         if (classLeaves.isEmpty()) {
           item {
-            Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-              Box(modifier = Modifier.padding(24.dp), contentAlignment = Alignment.Center) {
-                Text("No leave applications pending review for $activeClass.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              }
-            }
+            EmptyStateCard(
+              icon = Icons.Outlined.Assignment,
+              title = "No Leave Applications Pending",
+              description = "Leave requests submitted by parents for Class $activeClass will appear here."
+            )
           }
         } else {
           items(classLeaves) { leave ->
-            Card(
-              shape = RoundedCornerShape(14.dp),
-              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-              elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-              modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("teacher_leave_item_${leave.id}")
+            PremiumCard(
+              contentPadding = PaddingValues(14.dp),
+              modifier = Modifier.testTag("teacher_leave_item_${leave.id}")
             ) {
-              Column(modifier = Modifier.padding(14.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                  Column {
-                    Text(text = leave.studentName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                    Text(text = "Duration: ${leave.startDate} to ${leave.endDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                  }
-                  LeaveStatusBadge(status = leave.leaveStatus)
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(text = "Reason: ${leave.reason}", style = MaterialTheme.typography.bodySmall)
-
-                if (leave.leaveStatus == LeaveStatus.PENDING_TEACHER) {
-                  Spacer(modifier = Modifier.height(10.dp))
-                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    OutlinedButton(
-                      onClick = { onTeacherReviewLeave(leave.id, false, "Declined: Insufficient notice") },
-                      colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusAbsentRed),
-                      shape = RoundedCornerShape(8.dp),
-                      modifier = Modifier.testTag("decline_leave_${leave.id}")
-                    ) {
-                      Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp))
-                      Spacer(modifier = Modifier.width(4.dp))
-                      Text("Decline")
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                      onClick = { onTeacherReviewLeave(leave.id, true, "Recommended by Class Teacher (${teacher.name})") },
-                      colors = ButtonDefaults.buttonColors(containerColor = StatusPresentGreen),
-                      shape = RoundedCornerShape(8.dp),
-                      modifier = Modifier.testTag("approve_leave_${leave.id}")
-                    ) {
-                      Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp))
-                      Spacer(modifier = Modifier.width(4.dp))
-                      Text("Recommend")
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-        item { Spacer(modifier = Modifier.height(24.dp)) }
-      }
-
-      // TAB 3: Digital Progress Reports with Qualitative Feedback
-      if (selectedTab == 3) {
-        item {
-          Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-          ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.PostAdd, null, tint = SchoolMaroonPrimary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Generate Digital Progress Reports", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
-              }
-              Text(
-                text = "Compose qualitative teacher remarks, strengths, and areas for improvement alongside subject marks stored in Firestore.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-              )
-              Spacer(modifier = Modifier.height(12.dp))
-              Button(
-                onClick = { showProgressReportDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth().testTag("open_progress_report_dialog_btn")
-              ) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Generate Progress Report for Student", fontWeight = FontWeight.Bold)
-              }
-            }
-          }
-
-          Spacer(modifier = Modifier.height(8.dp))
-          Text(text = "Published Progress Reports (${progressReports.size})", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
-          Spacer(modifier = Modifier.height(6.dp))
-        }
-
-        if (progressReports.isEmpty()) {
-          item {
-            Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-              Box(modifier = Modifier.padding(24.dp), contentAlignment = Alignment.Center) {
-                Text("No progress reports generated yet. Tap button above to create one!")
-              }
-            }
-          }
-        } else {
-          items(progressReports) { report ->
-            Card(
-              shape = RoundedCornerShape(14.dp),
-              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-              elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-              modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("teacher_report_${report.id}")
-            ) {
-              Column(modifier = Modifier.padding(14.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                  Column {
-                    Text(text = report.studentName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                    Text(text = "Class ${report.grade}-${report.section} • ${report.term}", style = MaterialTheme.typography.labelSmall, color = SchoolMaroonPrimary)
-                  }
-                  Surface(shape = RoundedCornerShape(8.dp), color = GoldContainer) {
-                    Text(text = "Grade ${report.gradeLetter} (${report.percentage}%)", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonDark, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                  }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(text = "Feedback: ${report.qualitativeFeedback}", style = MaterialTheme.typography.bodySmall, maxLines = 2)
-              }
-            }
-          }
-        }
-        item { Spacer(modifier = Modifier.height(24.dp)) }
-      }
-
-      // TAB 4: Grade Level Announcements & Secure Messaging
-      if (selectedTab == 4) {
-        item {
-          var announcementTitle by remember { mutableStateOf("") }
-          var announcementMsg by remember { mutableStateOf("") }
-          var targetGrade by remember { mutableStateOf(activeClass.take(2).trimEnd('-')) }
-          var selectedPriority by remember { mutableStateOf(MessagePriority.NORMAL) }
-
-          Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("announcement_composer_card")
-          ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Campaign, null, tint = SchoolMaroonPrimary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Broadcast Grade Notice / Announcement", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
-              }
-              Text(
-                text = "Send secure internal announcements or urgent notices directly to parents of specific grades.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-              )
-
-              Spacer(modifier = Modifier.height(12.dp))
-
-              OutlinedTextField(
-                value = announcementTitle,
-                onValueChange = { announcementTitle = it },
-                label = { Text("Notice Title / Subject") },
-                placeholder = { Text("e.g. Maths Revision Test or Science Lab Materials") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("announcement_title_input")
-              )
-
-              Spacer(modifier = Modifier.height(10.dp))
-
-              OutlinedTextField(
-                value = announcementMsg,
-                onValueChange = { announcementMsg = it },
-                label = { Text("Announcement Content / Instructions") },
-                placeholder = { Text("Enter all urgent instructions for parents and students...") },
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth().testTag("announcement_msg_input")
-              )
-
-              Spacer(modifier = Modifier.height(12.dp))
-
-              Text(text = "Target Grade & Urgency Priority:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
-              Spacer(modifier = Modifier.height(6.dp))
-
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Priority selector chips
-                MessagePriority.values().forEach { prio ->
-                  val isPrioSel = selectedPriority == prio
-                  Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (isPrioSel) (if (prio == MessagePriority.URGENT) StatusAbsentRed else SchoolMaroonPrimary) else Color(0xFFF1F5F9),
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { selectedPriority = prio }.testTag("prio_chip_${prio.name.lowercase()}")
-                  ) {
-                    Text(
-                      text = prio.name,
-                      fontSize = 11.sp,
-                      fontWeight = FontWeight.Bold,
-                      color = if (isPrioSel) Color.White else Color(0xFF475569),
-                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                  }
-                }
-              }
-
-              Spacer(modifier = Modifier.height(14.dp))
-
-              Button(
-                onClick = {
-                  if (announcementTitle.isNotBlank() && announcementMsg.isNotBlank()) {
-                    onPublishGradeAnnouncement(
-                      announcementTitle,
-                      announcementMsg,
-                      targetGrade,
-                      "All",
-                      selectedPriority
-                    )
-                    announcementTitle = ""
-                    announcementMsg = ""
-                  }
-                },
-                enabled = announcementTitle.isNotBlank() && announcementMsg.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth().testTag("send_announcement_btn")
-              ) {
-                Icon(Icons.Default.Campaign, null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Broadcast to Grade $targetGrade", fontWeight = FontWeight.Bold)
-              }
-            }
-          }
-
-          Spacer(modifier = Modifier.height(10.dp))
-          Text(text = "Recent Sent Announcements (${gradeAnnouncements.size})", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
-        }
-
-        items(gradeAnnouncements) { ann ->
-          Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-          ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(text = ann.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                Surface(
-                  shape = RoundedCornerShape(6.dp),
-                  color = if (ann.priority == MessagePriority.URGENT.name) StatusAbsentBg else GoldContainer
-                ) {
-                  Text(
-                    text = "${ann.priority} • Grade ${ann.targetGrade}",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (ann.priority == MessagePriority.URGENT.name) StatusAbsentRed else SchoolMaroonDark,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                  )
-                }
-              }
-              Spacer(modifier = Modifier.height(4.dp))
-              Text(text = ann.message, style = MaterialTheme.typography.bodySmall)
-            }
-          }
-        }
-        item { Spacer(modifier = Modifier.height(24.dp)) }
-      }
-
-      // TAB 5: Homework & Class Circulars for Each Class or Selected Classes
-      if (selectedTab == 5) {
-        item {
-          Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-          ) {
-            Column(modifier = Modifier.padding(16.dp)) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
               ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    text = "Homework & Class Circulars",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = SchoolMaroonPrimary
+                    text = leave.studentName,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary
                   )
                   Text(
-                    text = "Assign tasks & circulars for each class or selected classes",
+                    text = "Duration: ${leave.startDate} to ${leave.endDate}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF64748B)
+                    color = colors.textSecondary
                   )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
+                LeaveStatusBadge(status = leave.leaveStatus)
               }
 
-              Spacer(modifier = Modifier.height(14.dp))
+              Spacer(modifier = Modifier.height(8.dp))
+              Text(
+                text = "Reason: ${leave.reason}",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textPrimary
+              )
 
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-              ) {
-                Button(
-                  onClick = { showHomeworkDialog = true },
-                  colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
-                  shape = RoundedCornerShape(10.dp),
-                  modifier = Modifier.weight(1f).testTag("create_homework_btn")
+              if (leave.leaveStatus == LeaveStatus.PENDING_TEACHER) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                  Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text("Assign Homework", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-
-                OutlinedButton(
-                  onClick = { showCircularDialog = true },
-                  shape = RoundedCornerShape(10.dp),
-                  modifier = Modifier.weight(1f).testTag("create_circular_btn")
-                ) {
-                  Icon(Icons.Default.Campaign, null, tint = SchoolMaroonPrimary, modifier = Modifier.size(16.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text("Post Circular", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SchoolMaroonPrimary)
+                  PremiumSecondaryButton(
+                    text = "Decline",
+                    onClick = { onTeacherReviewLeave(leave.id, false, "Declined: Insufficient notice") },
+                    icon = Icons.Outlined.Close,
+                    contentColor = colors.error,
+                    borderColor = colors.error.copy(alpha = 0.4f),
+                    modifier = Modifier
+                      .weight(1f)
+                      .testTag("decline_leave_${leave.id}")
+                  )
+                  PremiumPrimaryButton(
+                    text = "Recommend",
+                    onClick = { onTeacherReviewLeave(leave.id, true, "Recommended by Class Teacher (${teacher.name})") },
+                    icon = Icons.Outlined.Check,
+                    containerColor = colors.success,
+                    modifier = Modifier
+                      .weight(1f)
+                      .testTag("approve_leave_${leave.id}")
+                  )
                 }
               }
             }
           }
         }
+      }
 
-        // Section A: Active Homework Assignments
+      // TAB 3: Digital Progress Reports
+      if (selectedTab == 3) {
         item {
-          Spacer(modifier = Modifier.height(10.dp))
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text(
-              text = "Homework Tasks (${homework.size})",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-              color = SchoolMaroonPrimary
+          PremiumCard {
+            SectionHeader(
+              title = "Digital Progress Reports",
+              subtitle = "Compose qualitative teacher remarks alongside subject marks",
+              icon = Icons.Outlined.PostAdd
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            PremiumPrimaryButton(
+              text = "Generate Progress Report",
+              onClick = { showProgressReportDialog = true },
+              icon = Icons.Outlined.Add,
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("open_progress_report_dialog_btn")
             )
           }
-          Spacer(modifier = Modifier.height(6.dp))
+        }
+
+        item {
+          SectionHeader(
+            title = "Published Progress Reports (${progressReports.size})",
+            subtitle = "Synced with parent portals"
+          )
+        }
+
+        if (progressReports.isEmpty()) {
+          item {
+            EmptyStateCard(
+              icon = Icons.Outlined.PostAdd,
+              title = "No Progress Reports Generated",
+              description = "Tap the button above to create and publish a student progress report."
+            )
+          }
+        } else {
+          items(progressReports) { report ->
+            PremiumCard(
+              contentPadding = PaddingValues(14.dp),
+              modifier = Modifier.testTag("teacher_report_${report.id}")
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = report.studentName,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary
+                  )
+                  Text(
+                    text = "Class ${report.grade}-${report.section} • ${report.term}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.secondaryBlue
+                  )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                StatusBadgePill(
+                  text = "Grade ${report.gradeLetter} (${report.percentage.toInt()}%)",
+                  tone = BadgeTone.NAVY
+                )
+              }
+              if (report.qualitativeFeedback.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                  text = "Feedback: ${report.qualitativeFeedback}",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = colors.textSecondary,
+                  maxLines = 2,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+            }
+          }
+        }
+      }
+
+      // TAB 4: Grade Level Announcements
+      if (selectedTab == 4) {
+        item {
+          var announcementTitle by remember { mutableStateOf("") }
+          var announcementMsg by remember { mutableStateOf("") }
+          val targetGrade = activeClass.take(2).trimEnd('-')
+          var selectedPriority by remember { mutableStateOf(MessagePriority.NORMAL) }
+
+          PremiumCard(modifier = Modifier.testTag("announcement_composer_card")) {
+            SectionHeader(
+              title = "Broadcast Grade Notice",
+              subtitle = "Send targeted announcements to parents of Grade ${targetGrade.ifBlank { "All" }}",
+              icon = Icons.Outlined.Campaign
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedTextField(
+              value = announcementTitle,
+              onValueChange = { announcementTitle = it },
+              label = { Text("Notice Title / Subject") },
+              placeholder = { Text("e.g. Maths Revision Test or Science Lab Materials") },
+              singleLine = true,
+              shape = RoundedCornerShape(12.dp),
+              colors = premiumOutlinedTextFieldColors(),
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("announcement_title_input")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+              value = announcementMsg,
+              onValueChange = { announcementMsg = it },
+              label = { Text("Announcement Content / Instructions") },
+              placeholder = { Text("Enter all urgent instructions for parents and students...") },
+              maxLines = 4,
+              shape = RoundedCornerShape(12.dp),
+              colors = premiumOutlinedTextFieldColors(),
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("announcement_msg_input")
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+              text = "Urgency Priority",
+              style = MaterialTheme.typography.labelMedium,
+              color = colors.textPrimary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              MessagePriority.values().forEach { prio ->
+                PremiumChip(
+                  label = prio.name,
+                  selected = selectedPriority == prio,
+                  onClick = { selectedPriority = prio },
+                  modifier = Modifier.testTag("prio_chip_${prio.name.lowercase()}")
+                )
+              }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            PremiumPrimaryButton(
+              text = "Broadcast to Grade ${targetGrade.ifBlank { "All" }}",
+              onClick = {
+                if (announcementTitle.isNotBlank() && announcementMsg.isNotBlank()) {
+                  onPublishGradeAnnouncement(
+                    announcementTitle,
+                    announcementMsg,
+                    targetGrade,
+                    "All",
+                    selectedPriority
+                  )
+                  announcementTitle = ""
+                  announcementMsg = ""
+                }
+              },
+              enabled = announcementTitle.isNotBlank() && announcementMsg.isNotBlank(),
+              icon = Icons.Outlined.Campaign,
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("send_announcement_btn")
+            )
+          }
+        }
+
+        item {
+          SectionHeader(
+            title = "Recent Sent Announcements (${gradeAnnouncements.size})",
+            subtitle = "Grade-level dispatch history"
+          )
+        }
+
+        items(gradeAnnouncements) { ann ->
+          val tone = if (ann.priority == MessagePriority.URGENT.name) BadgeTone.ERROR else BadgeTone.NAVY
+          PremiumCard(contentPadding = PaddingValues(14.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = ann.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f)
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              StatusBadgePill(
+                text = "${ann.priority} • Grade ${ann.targetGrade}",
+                tone = tone
+              )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+              text = ann.message,
+              style = MaterialTheme.typography.bodySmall,
+              color = colors.textSecondary
+            )
+          }
+        }
+      }
+
+      // TAB 5: Homework & Class Circulars
+      if (selectedTab == 5) {
+        item {
+          PremiumCard {
+            SectionHeader(
+              title = "Homework & Class Circulars",
+              subtitle = "Assign tasks or post circulars for selected classes",
+              icon = Icons.Outlined.Assignment
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              PremiumPrimaryButton(
+                text = "Assign Homework",
+                onClick = { showHomeworkDialog = true },
+                icon = Icons.Outlined.Add,
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("create_homework_btn")
+              )
+              PremiumSecondaryButton(
+                text = "Post Circular",
+                onClick = { showCircularDialog = true },
+                icon = Icons.Outlined.Campaign,
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("create_circular_btn")
+              )
+            }
+          }
+        }
+
+        item {
+          SectionHeader(
+            title = "Homework Tasks (${homework.size})",
+            subtitle = "Active assignments across classes"
+          )
         }
 
         if (homework.isEmpty()) {
           item {
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = Color(0xFFF8FAFC),
-              border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-              modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            ) {
-              Column(
-                modifier = Modifier.padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-              ) {
-                Text("📝", fontSize = 28.sp)
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                  text = "No Homework Assigned Yet",
-                  style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
-                )
-                Text(
-                  text = "Tap 'Assign Homework' to post subject tasks for specific classes or all classes.",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = Color(0xFF64748B),
-                  textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-              }
-            }
+            EmptyStateCard(
+              icon = Icons.Outlined.Assignment,
+              title = "No Homework Assigned Yet",
+              description = "Tap Assign Homework above to post subject tasks for your classes."
+            )
           }
         } else {
           items(homework) { hw ->
-            Card(
-              shape = RoundedCornerShape(12.dp),
-              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-              elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-              modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("homework_item_${hw.id}")
+            PremiumCard(
+              contentPadding = PaddingValues(14.dp),
+              modifier = Modifier.testTag("homework_item_${hw.id}")
             ) {
-              Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                      text = hw.title,
-                      style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                      color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                      text = "Subject: ${hw.subject} • Due: ${hw.dueDate}",
-                      style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                      color = SchoolMaroonPrimary
-                    )
-                  }
-                  IconButton(
-                    onClick = { onDeleteHomework(hw.id) },
-                    modifier = Modifier.testTag("delete_homework_${hw.id}")
-                  ) {
-                    Icon(
-                      imageVector = Icons.Default.Close,
-                      contentDescription = "Delete Homework",
-                      tint = StatusAbsentRed,
-                      modifier = Modifier.size(18.dp)
-                    )
-                  }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = hw.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary
+                  )
+                  Text(
+                    text = "Subject: ${hw.subject} • Due: ${hw.dueDate}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.secondaryBlue
+                  )
                 }
+                IconButton(
+                  onClick = { onDeleteHomework(hw.id) },
+                  modifier = Modifier.testTag("delete_homework_${hw.id}")
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = "Delete Homework",
+                    tint = colors.error,
+                    modifier = Modifier.size(18.dp)
+                  )
+                }
+              }
 
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(text = hw.description, style = MaterialTheme.typography.bodySmall)
+              Spacer(modifier = Modifier.height(6.dp))
+              Text(
+                text = hw.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary
+              )
 
+              if (hw.targetClasses.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
-
-                // Target Classes Chips
                 Row(
-                  modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                   hw.targetClasses.forEach { cls ->
-                    Surface(
-                      shape = RoundedCornerShape(6.dp),
-                      color = GoldContainer
-                    ) {
-                      Text(
-                        text = "Class $cls",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SchoolMaroonDark,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                      )
-                    }
+                    StatusBadgePill(text = "Class $cls", tone = BadgeTone.NAVY)
                   }
                 }
+              }
 
-                if (hw.aiGeneratedAssistance.isNotBlank()) {
-                  Spacer(modifier = Modifier.height(8.dp))
-                  Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFFF0FDF4),
-                    border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
-                    modifier = Modifier.fillMaxWidth()
-                  ) {
-                    Row(modifier = Modifier.padding(8.dp)) {
-                      Text("✨", fontSize = 12.sp)
-                      Spacer(modifier = Modifier.width(6.dp))
-                      Text(
-                        text = "AI Hint/Guide: ${hw.aiGeneratedAssistance}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF166534)
-                      )
-                    }
+              if (hw.aiGeneratedAssistance.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                PremiumSubCard(
+                  containerColor = colors.successContainer,
+                  borderColor = colors.success.copy(alpha = 0.35f),
+                  contentPadding = PaddingValues(10.dp)
+                ) {
+                  Row(verticalAlignment = Alignment.Top) {
+                    Icon(
+                      imageVector = Icons.Outlined.AutoAwesome,
+                      contentDescription = null,
+                      tint = colors.success,
+                      modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                      text = "AI Hint: ${hw.aiGeneratedAssistance}",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = colors.success
+                    )
                   }
                 }
               }
@@ -1041,303 +1053,260 @@ fun TeacherPortalScreen(
           }
         }
 
-        // Section B: Class Circulars
         item {
-          Spacer(modifier = Modifier.height(14.dp))
-          Text(
-            text = "Official Class Circulars (${notices.size})",
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = SchoolMaroonPrimary
+          Spacer(modifier = Modifier.height(4.dp))
+          SectionHeader(
+            title = "Official Class Circulars (${notices.size})",
+            subtitle = "Notices targeted to your classes"
           )
-          Spacer(modifier = Modifier.height(6.dp))
         }
 
         if (notices.isEmpty()) {
           item {
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = Color(0xFFF8FAFC),
-              border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-              modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            ) {
-              Column(
-                modifier = Modifier.padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-              ) {
-                Text("📢", fontSize = 28.sp)
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                  text = "No Class Circulars Yet",
-                  style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
-                )
-                Text(
-                  text = "Post targeted circulars to notify students and parents of selected classes.",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = Color(0xFF64748B),
-                  textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-              }
-            }
+            EmptyStateCard(
+              icon = Icons.Outlined.Campaign,
+              title = "No Class Circulars Yet",
+              description = "Post targeted circulars to notify students and parents."
+            )
           }
         } else {
           items(notices) { notice ->
-            Card(
-              shape = RoundedCornerShape(12.dp),
-              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-              elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-              modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("notice_item_${notice.id}")
+            PremiumCard(
+              contentPadding = PaddingValues(14.dp),
+              modifier = Modifier.testTag("notice_item_${notice.id}")
             ) {
-              Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Text(
-                    text = notice.title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                  )
-                  Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = SchoolMaroonPrimary.copy(alpha = 0.1f)
-                  ) {
-                    Text(
-                      text = notice.category,
-                      fontSize = 10.sp,
-                      fontWeight = FontWeight.Bold,
-                      color = SchoolMaroonPrimary,
-                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                  }
-                }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = notice.title,
+                  style = MaterialTheme.typography.titleSmall,
+                  color = colors.textPrimary,
+                  modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                StatusBadgePill(text = notice.category, tone = BadgeTone.NAVY)
+              }
 
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(text = notice.content, style = MaterialTheme.typography.bodySmall)
+              Spacer(modifier = Modifier.height(6.dp))
+              Text(
+                text = notice.content,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary
+              )
 
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Text(
-                    text = "By ${notice.authorName} • ${notice.date}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF64748B)
-                  )
-                  if (notice.targetClasses.isNotEmpty()) {
-                    Text(
-                      text = "Classes: ${notice.targetClasses.joinToString()}",
-                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                      color = SchoolMaroonPrimary
-                    )
+              Spacer(modifier = Modifier.height(8.dp))
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = "By ${notice.authorName} • ${notice.date}",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = colors.textSecondary
+                )
+                Text(
+                  text = if (notice.targetClasses.isNotEmpty()) {
+                    "Classes: ${notice.targetClasses.joinToString()}"
                   } else {
-                    Text(
-                      text = "For: All Classes",
-                      style = MaterialTheme.typography.labelSmall,
-                      color = Color(0xFF64748B)
-                    )
-                  }
-                }
+                    "All Classes"
+                  },
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                  color = colors.secondaryBlue
+                )
               }
             }
           }
         }
-
-        item { Spacer(modifier = Modifier.height(24.dp)) }
       }
 
-      // TAB 6: Teaching Load & Class/Subject Configuration
+      // TAB 6: Teaching Load & Subject Configuration
       if (selectedTab == 6) {
-        val allClassesList = listOf("Pre-KG", "LKG", "UKG", "1-A", "2-A", "3-A", "4-A", "5-A", "6-A", "7-A", "8-A", "9-A", "10-A", "10-B", "11-A", "12-A")
+        val allClassesList = listOf(
+          "Pre-KG", "LKG", "UKG",
+          "1-A", "1-B", "2-A", "2-B", "3-A", "3-B", "4-A", "4-B", "5-A", "5-B",
+          "6-A", "6-B", "7-A", "7-B", "8-A", "8-B", "9-A", "9-B",
+          "10-A", "10-B", "11-A", "11-B", "12-A", "12-B"
+        )
         item {
-          Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-          ) {
-            Column(modifier = Modifier.padding(18.dp)) {
-              Text(
-                text = "Teaching Load & Subject Allocations",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = SchoolMaroonPrimary
-              )
-              Text(
-                text = "Configure which classes you manage as a Class Teacher and Subject Teacher. This automatically syncs with the Parents Faculty Directory:",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-              )
+          PremiumCard {
+            SectionHeader(
+              title = "Teaching Load & Subject Allocations",
+              subtitle = "Configure Class Teacher and Subject Teacher assignments synced with Parent Directory",
+              icon = Icons.Outlined.Tune
+            )
 
-              Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-              // Section 1: Class Teacher Toggle & Class
-              Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = SchoolMaroonPrimary.copy(alpha = 0.05f)),
-                border = BorderStroke(1.dp, SchoolMaroonPrimary.copy(alpha = 0.2f)),
-                modifier = Modifier.fillMaxWidth()
-              ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                  ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                      Text("Class Teacher Role", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
-                      Text("Are you designated as the primary Class Teacher?", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(
-                      checked = isClassTeacherState,
-                      onCheckedChange = { isClassTeacherState = it },
-                      modifier = Modifier.testTag("class_teacher_switch")
-                    )
-                  }
-
-                  if (isClassTeacherState) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text("Select Your Class Teacher Section:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                      horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                      allClassesList.forEach { cls ->
-                        val isSelected = classTeacherClassState == cls
-                        Surface(
-                          shape = RoundedCornerShape(10.dp),
-                          color = if (isSelected) SchoolMaroonPrimary else MaterialTheme.colorScheme.surface,
-                          border = if (isSelected) null else BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                          modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { classTeacherClassState = cls }
-                            .testTag("ct_class_chip_$cls")
-                        ) {
-                          Text(
-                            text = "⭐ Class $cls",
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                          )
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-
-              Spacer(modifier = Modifier.height(16.dp))
-
-              // Section 2: Subject Teacher Classes
-              Text(
-                text = "Classes Handled as Subject Teacher:",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = SchoolMaroonPrimary
-              )
-              Text(
-                text = "Tap to toggle all classes you teach:",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-              )
-              Spacer(modifier = Modifier.height(8.dp))
-
+            PremiumSubCard(
+              containerColor = colors.secondaryBlueContainer.copy(alpha = 0.5f),
+              contentPadding = PaddingValues(14.dp)
+            ) {
               Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
               ) {
-                allClassesList.forEach { cls ->
-                  val isSelected = selectedSubjectClassesState.contains(cls)
-                  Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected) SchoolMaroonPrimary else MaterialTheme.colorScheme.surface,
-                    border = if (isSelected) null else BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                    modifier = Modifier
-                      .clip(RoundedCornerShape(10.dp))
-                      .clickable {
-                        selectedSubjectClassesState = if (isSelected) {
-                          selectedSubjectClassesState - cls
-                        } else {
-                          selectedSubjectClassesState + cls
-                        }
-                      }
-                      .testTag("subject_class_chip_$cls")
-                  ) {
-                    Text(
-                      text = if (isSelected) "✓ $cls" else "+ $cls",
-                      fontSize = 11.sp,
-                      fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                      color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = "Class Teacher Role",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary
+                  )
+                  Text(
+                    text = "Designated primary Class Teacher for a section",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary
+                  )
+                }
+                Switch(
+                  checked = isClassTeacherState,
+                  onCheckedChange = { isClassTeacherState = it },
+                  modifier = Modifier.testTag("class_teacher_switch")
+                )
+              }
+
+              if (isClassTeacherState) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                  text = "Select Class Teacher Section",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = colors.textPrimary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  allClassesList.forEach { cls ->
+                    val isSelected = classTeacherClassState == cls
+                    PremiumChip(
+                      label = "Class $cls",
+                      selected = isSelected,
+                      onClick = { classTeacherClassState = cls },
+                      icon = Icons.Outlined.StarOutline,
+                      modifier = Modifier.testTag("ct_class_chip_$cls")
                     )
                   }
                 }
               }
+            }
 
-              Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-              // Section 3: Subject for Each Handled Class
+            Text(
+              text = "Classes Handled as Subject Teacher",
+              style = MaterialTheme.typography.titleSmall,
+              color = colors.textPrimary
+            )
+            Text(
+              text = "Tap to toggle classes you teach",
+              style = MaterialTheme.typography.bodySmall,
+              color = colors.textSecondary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              allClassesList.forEach { cls ->
+                val isSelected = selectedSubjectClassesState.contains(cls)
+                PremiumChip(
+                  label = cls,
+                  selected = isSelected,
+                  onClick = {
+                    selectedSubjectClassesState = if (isSelected) {
+                      selectedSubjectClassesState - cls
+                    } else {
+                      selectedSubjectClassesState + cls
+                    }
+                  },
+                  icon = if (isSelected) Icons.Outlined.Check else Icons.Outlined.Add,
+                  modifier = Modifier.testTag("subject_class_chip_$cls")
+                )
+              }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+              text = "Subject Taught Per Selected Class",
+              style = MaterialTheme.typography.titleSmall,
+              color = colors.textPrimary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val activeSubjectClasses = selectedSubjectClassesState.toList().sorted()
+            if (activeSubjectClasses.isEmpty()) {
               Text(
-                text = "Subject Taught for Each Selected Class:",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = SchoolMaroonPrimary
+                text = "Select at least one class above to specify subjects.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary
               )
-              Spacer(modifier = Modifier.height(8.dp))
-
-              val activeSubjectClasses = selectedSubjectClassesState.toList().sorted()
-              if (activeSubjectClasses.isEmpty()) {
-                Text("Please select at least one class above.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-              } else {
+            } else {
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 activeSubjectClasses.forEach { cls ->
-                  val currentSubj = classSubjectsMapState[cls] ?: teacher.subjectSpecialization.ifBlank { "Mathematics" }
+                  val currentSubj = classSubjectsMapState[cls] ?: teacher.subjectSpecialization
                   OutlinedTextField(
                     value = currentSubj,
                     onValueChange = { newVal ->
                       classSubjectsMapState = classSubjectsMapState + (cls to newVal)
                     },
                     label = { Text("Subject for Class $cls") },
+                    placeholder = { Text("e.g. Mathematics, Physics, Tamil") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("subject_input_$cls")
+                    shape = RoundedCornerShape(12.dp),
+                    colors = premiumOutlinedTextFieldColors(),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .testTag("subject_input_$cls")
                   )
                 }
               }
-
-              Spacer(modifier = Modifier.height(18.dp))
-
-              Button(
-                onClick = {
-                  onUpdateTeacherAssignments(
-                    isClassTeacherState,
-                    if (isClassTeacherState) classTeacherClassState else "",
-                    selectedSubjectClassesState.toList(),
-                    classSubjectsMapState
-                  )
-                  Toast.makeText(context, "Teaching load and class assignments updated!", Toast.LENGTH_SHORT).show()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth().testTag("save_teaching_load_btn")
-              ) {
-                Icon(Icons.Default.Check, null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Save Teaching Load & Sync Faculty Directory", fontWeight = FontWeight.Bold)
-              }
             }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            PremiumPrimaryButton(
+              text = "Save Teaching Load & Sync Directory",
+              onClick = {
+                onUpdateTeacherAssignments(
+                  isClassTeacherState,
+                  if (isClassTeacherState) classTeacherClassState else "",
+                  selectedSubjectClassesState.toList(),
+                  classSubjectsMapState
+                )
+                Toast.makeText(context, "Teaching load and class assignments updated", Toast.LENGTH_SHORT).show()
+              },
+              icon = Icons.Outlined.Check,
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("save_teaching_load_btn")
+            )
           }
         }
-        item { Spacer(modifier = Modifier.height(24.dp)) }
       }
     }
 
-
-    // Enter Marks Dialog
+    // Dialogs
     if (showMarksDialog) {
+      val assignedSubjects = (classSubjectsMapState.values + teacher.classSubjectsMap.values + teacher.subjectSpecialization)
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .distinct()
       TeacherMarksDialog(
         students = classStudents,
         initialStudentId = marksPreSelectedStudentId,
-        initialSubject = classSubjectsMapState[activeClass] ?: teacher.subjectSpecialization.ifBlank { "Mathematics" },
+        initialSubject = classSubjectsMapState[activeClass] ?: teacher.subjectSpecialization,
+        teacherSubjects = assignedSubjects,
         onDismiss = {
           showMarksDialog = false
           marksPreSelectedStudentId = null
@@ -1350,7 +1319,6 @@ fun TeacherPortalScreen(
       )
     }
 
-    // Digital Progress Report Dialog
     if (showProgressReportDialog) {
       DigitalProgressReportDialog(
         students = classStudents,
@@ -1398,9 +1366,90 @@ fun TeacherPortalScreen(
         }
       )
     }
+
+    studentToContact?.let { student ->
+      ContactParentDialog(
+        student = student,
+        teacher = teacher,
+        onDismiss = { studentToContact = null },
+        onSendApprovedSchoolNote = { noteTitle, noteMessage ->
+          onPublishGradeAnnouncement(
+            noteTitle,
+            noteMessage,
+            student.grade.ifBlank { activeClass.take(2).trimEnd('-') },
+            student.section.ifBlank { "A" },
+            MessagePriority.IMPORTANT
+          )
+          Toast.makeText(
+            context,
+            "Approved school communication sent to ${student.parentName.ifBlank { "Parent" }}",
+            Toast.LENGTH_SHORT
+          ).show()
+          studentToContact = null
+        }
+      )
+    }
   }
 }
 
+@Composable
+private fun AttendanceStatChip(
+  label: String,
+  value: String,
+  bg: Color,
+  fg: Color,
+  modifier: Modifier = Modifier
+) {
+  Surface(
+    shape = RoundedCornerShape(10.dp),
+    color = bg,
+    modifier = modifier
+  ) {
+    Column(
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+      horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = fg
+      )
+      Text(
+        text = value,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        color = fg
+      )
+    }
+  }
+}
+
+@Composable
+private fun AttendanceToggleChip(
+  code: String,
+  selected: Boolean,
+  activeColor: Color,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val colors = MaterialTheme.appColors
+  Surface(
+    shape = RoundedCornerShape(10.dp),
+    color = if (selected) activeColor else colors.subCardBackground,
+    border = BorderStroke(1.dp, if (selected) activeColor else colors.border),
+    modifier = modifier
+      .defaultMinSize(minWidth = 42.dp, minHeight = 40.dp)
+      .clip(RoundedCornerShape(10.dp))
+      .clickable(onClick = onClick)
+  ) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+      Text(
+        text = code,
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+        color = if (selected) Color.White else colors.textSecondary
+      )
+    }
+  }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1411,99 +1460,191 @@ fun DigitalProgressReportDialog(
   onDismiss: () -> Unit,
   onSubmit: (DigitalProgressReport) -> Unit
 ) {
+  val colors = MaterialTheme.appColors
   var selectedStudent by remember { mutableStateOf(students.firstOrNull()) }
-  var examName by remember { mutableStateOf("Term 1 Comprehensive Assessment") }
-  var termName by remember { mutableStateOf("Term 1 (2026-2027)") }
+  var examName by remember { mutableStateOf("") }
+  var termName by remember { mutableStateOf("") }
 
-  var markTamil by remember { mutableStateOf("92") }
-  var markEnglish by remember { mutableStateOf("88") }
-  var markMaths by remember { mutableStateOf("96") }
-  var markScience by remember { mutableStateOf("94") }
-  var markSocial by remember { mutableStateOf("91") }
+  var markTamil by remember { mutableStateOf("") }
+  var markEnglish by remember { mutableStateOf("") }
+  var markMaths by remember { mutableStateOf("") }
+  var markScience by remember { mutableStateOf("") }
+  var markSocial by remember { mutableStateOf("") }
+  val prefilledSpecialSubject = remember(activeClass, teacher.classSubjectsMap, teacher.subjectSpecialization) {
+    teacher.classSubjectsMap[activeClass]?.takeIf { it.isNotBlank() } ?: teacher.subjectSpecialization
+  }
+  var customSubjectName by remember(prefilledSpecialSubject) { mutableStateOf(prefilledSpecialSubject) }
+  var markCustomSubject by remember { mutableStateOf("") }
 
-  var qualitativeFeedback by remember {
-    mutableStateOf("Displays remarkable analytical aptitude and intellectual curiosity. Consistently attentive and proactive during problem-solving sessions.")
-  }
-  var academicStrengths by remember {
-    mutableStateOf("Exceptional speed in Algebra and strong conceptual clarity in Science practical experiments.")
-  }
-  var areasForImprovement by remember {
-    mutableStateOf("Needs to allocate balanced time on descriptive English essays and practice neat diagram presentation.")
-  }
-  var conductRemarks by remember {
-    mutableStateOf("Exemplary discipline, courteous to faculty and classmates.")
-  }
+  var qualitativeFeedback by remember { mutableStateOf("") }
+  var academicStrengths by remember { mutableStateOf("") }
+  var areasForImprovement by remember { mutableStateOf("") }
+  val conductRemarks by remember { mutableStateOf("") }
 
   Dialog(onDismissRequest = onDismiss) {
-    Card(
-      shape = RoundedCornerShape(20.dp),
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-      elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+    PremiumCard(
+      contentPadding = PaddingValues(20.dp),
+      cornerRadius = 20.dp,
       modifier = Modifier
         .fillMaxWidth()
         .testTag("generate_progress_report_dialog")
     ) {
-      Column(
-        modifier = Modifier
-          .padding(20.dp)
-          .verticalScroll(rememberScrollState())
-      ) {
-        Text("Generate Digital Progress Report", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
-        Text("Store qualitative feedback and marks in Firestore for parent review", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        DialogHeader(
+          title = "Generate Progress Report",
+          subtitle = "Store qualitative feedback and subject marks for parent review",
+          icon = Icons.Outlined.PostAdd,
+          onClose = onDismiss,
+          closeIcon = Icons.Outlined.Close
+        )
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Student selector chips
-        Text("Select Student:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+        Text("Select Student", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
         Spacer(modifier = Modifier.height(6.dp))
-        Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          students.forEach { s ->
-            val isSel = selectedStudent?.id == s.id
-            Surface(
-              shape = RoundedCornerShape(8.dp),
-              color = if (isSel) SchoolMaroonPrimary else MaterialTheme.colorScheme.surface,
-              border = if (isSel) null else BorderStroke(1.dp, Color(0xFFCBD5E1)),
-              modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { selectedStudent = s }.testTag("pick_student_${s.id}")
-            ) {
-              Text(
-                text = "${s.rollNo}. ${s.name}",
-                fontSize = 11.sp,
-                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+        if (students.isEmpty()) {
+          Text(
+            text = "No students enrolled in this class yet.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.error
+          )
+        } else {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            students.forEach { s ->
+              PremiumChip(
+                label = "${s.rollNo}. ${s.name}",
+                selected = selectedStudent?.id == s.id,
+                onClick = { selectedStudent = s },
+                modifier = Modifier.testTag("pick_student_${s.id}")
               )
             }
           }
         }
 
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          OutlinedTextField(
+            value = examName,
+            onValueChange = { examName = it },
+            label = { Text("Exam Name *") },
+            placeholder = { Text("Quarterly Exam") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = premiumOutlinedTextFieldColors(),
+            modifier = Modifier.weight(1f)
+          )
+          OutlinedTextField(
+            value = termName,
+            onValueChange = { termName = it },
+            label = { Text("Term") },
+            placeholder = { Text("Term 1") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = premiumOutlinedTextFieldColors(),
+            modifier = Modifier.weight(1f)
+          )
+        }
+
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Marks fields
-        Text("Subject Marks (out of 100):", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+        Text("Subject Marks (out of 100)", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
         Spacer(modifier = Modifier.height(6.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          OutlinedTextField(value = markTamil, onValueChange = { markTamil = it }, label = { Text("Tamil") }, modifier = Modifier.weight(1f), singleLine = true)
-          OutlinedTextField(value = markEnglish, onValueChange = { markEnglish = it }, label = { Text("English") }, modifier = Modifier.weight(1f), singleLine = true)
-          OutlinedTextField(value = markMaths, onValueChange = { markMaths = it }, label = { Text("Maths") }, modifier = Modifier.weight(1f), singleLine = true)
+          OutlinedTextField(
+            value = markTamil,
+            onValueChange = { markTamil = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Tamil") },
+            shape = RoundedCornerShape(12.dp),
+            colors = premiumOutlinedTextFieldColors(),
+            modifier = Modifier.weight(1f),
+            singleLine = true
+          )
+          OutlinedTextField(
+            value = markEnglish,
+            onValueChange = { markEnglish = it.filter { ch -> ch.isDigit() } },
+            label = { Text("English") },
+            shape = RoundedCornerShape(12.dp),
+            colors = premiumOutlinedTextFieldColors(),
+            modifier = Modifier.weight(1f),
+            singleLine = true
+          )
+          OutlinedTextField(
+            value = markMaths,
+            onValueChange = { markMaths = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Maths") },
+            shape = RoundedCornerShape(12.dp),
+            colors = premiumOutlinedTextFieldColors(),
+            modifier = Modifier.weight(1f),
+            singleLine = true
+          )
         }
         Spacer(modifier = Modifier.height(6.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          OutlinedTextField(value = markScience, onValueChange = { markScience = it }, label = { Text("Science") }, modifier = Modifier.weight(1f), singleLine = true)
-          OutlinedTextField(value = markSocial, onValueChange = { markSocial = it }, label = { Text("Social") }, modifier = Modifier.weight(1f), singleLine = true)
+          OutlinedTextField(
+            value = markScience,
+            onValueChange = { markScience = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Science") },
+            shape = RoundedCornerShape(12.dp),
+            colors = premiumOutlinedTextFieldColors(),
+            modifier = Modifier.weight(1f),
+            singleLine = true
+          )
+          OutlinedTextField(
+            value = markSocial,
+            onValueChange = { markSocial = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Social") },
+            shape = RoundedCornerShape(12.dp),
+            colors = premiumOutlinedTextFieldColors(),
+            modifier = Modifier.weight(1f),
+            singleLine = true
+          )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          OutlinedTextField(
+            value = customSubjectName,
+            onValueChange = { customSubjectName = it },
+            label = { Text("Extra / Assigned Subject") },
+            placeholder = { Text("e.g. Physics, CS") },
+            shape = RoundedCornerShape(12.dp),
+            colors = premiumOutlinedTextFieldColors(),
+            modifier = Modifier
+              .weight(1.4f)
+              .testTag("report_custom_subject_input"),
+            singleLine = true
+          )
+          OutlinedTextField(
+            value = markCustomSubject,
+            onValueChange = { markCustomSubject = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Score") },
+            shape = RoundedCornerShape(12.dp),
+            colors = premiumOutlinedTextFieldColors(),
+            modifier = Modifier
+              .weight(1f)
+              .testTag("report_custom_score_input"),
+            singleLine = true
+          )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Qualitative Feedback input
         OutlinedTextField(
           value = qualitativeFeedback,
           onValueChange = { qualitativeFeedback = it },
           label = { Text("Qualitative Teacher Feedback") },
+          placeholder = { Text("Enter student's classroom participation and progress remarks...") },
           maxLines = 3,
-          modifier = Modifier.fillMaxWidth().testTag("report_qualitative_input")
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("report_qualitative_input")
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -1512,8 +1653,13 @@ fun DigitalProgressReportDialog(
           value = academicStrengths,
           onValueChange = { academicStrengths = it },
           label = { Text("Academic Strengths") },
+          placeholder = { Text("e.g. Problem solving, Science practicals") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth().testTag("report_strengths_input")
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("report_strengths_input")
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -1522,46 +1668,70 @@ fun DigitalProgressReportDialog(
           value = areasForImprovement,
           onValueChange = { areasForImprovement = it },
           label = { Text("Areas for Improvement") },
+          placeholder = { Text("e.g. Time management in descriptive answers") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth().testTag("report_improvements_input")
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("report_improvements_input")
         )
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-          TextButton(onClick = onDismiss) { Text("Cancel") }
-          Spacer(modifier = Modifier.width(8.dp))
-          Button(
+        val canPublish = selectedStudent != null && examName.isNotBlank() &&
+          listOf(markTamil, markEnglish, markMaths, markScience, markSocial, markCustomSubject).any { it.toIntOrNull() != null }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          PremiumSecondaryButton(
+            text = "Cancel",
+            onClick = onDismiss,
+            modifier = Modifier.weight(1f)
+          )
+          PremiumPrimaryButton(
+            text = "Publish",
             onClick = {
-              val s = selectedStudent ?: students.firstOrNull() ?: return@Button
-              val tMarks = (markTamil.toIntOrNull() ?: 0) + (markEnglish.toIntOrNull() ?: 0) +
-                  (markMaths.toIntOrNull() ?: 0) + (markScience.toIntOrNull() ?: 0) + (markSocial.toIntOrNull() ?: 0)
-              val pct = (tMarks.toFloat() / 500f) * 100f
-              val gradeL = if (pct >= 90) "A+" else if (pct >= 80) "A" else if (pct >= 70) "B+" else "B"
+              val s = selectedStudent ?: return@PremiumPrimaryButton
+              val subjectScores = linkedMapOf<String, Int>()
+              markTamil.toIntOrNull()?.let { subjectScores["Tamil"] = it.coerceIn(0, 100) }
+              markEnglish.toIntOrNull()?.let { subjectScores["English"] = it.coerceIn(0, 100) }
+              markMaths.toIntOrNull()?.let { subjectScores["Mathematics"] = it.coerceIn(0, 100) }
+              markScience.toIntOrNull()?.let { subjectScores["Science"] = it.coerceIn(0, 100) }
+              markSocial.toIntOrNull()?.let { subjectScores["Social Studies"] = it.coerceIn(0, 100) }
+              markCustomSubject.toIntOrNull()?.let { score ->
+                val subjLabel = customSubjectName.trim().ifBlank { "Specialized Subject" }
+                subjectScores[subjLabel] = score.coerceIn(0, 100)
+              }
+              if (subjectScores.isEmpty()) return@PremiumPrimaryButton
+
+              val tMarks = subjectScores.values.sum()
+              val maxM = subjectScores.size * 100
+              val pct = (tMarks.toFloat() / maxM.toFloat()) * 100f
+              val gradeL = when {
+                pct >= 90f -> "A+"
+                pct >= 80f -> "A"
+                pct >= 70f -> "B+"
+                pct >= 60f -> "B"
+                pct >= 50f -> "C"
+                else -> "D"
+              }
 
               val newReport = DigitalProgressReport(
                 id = "report-${s.id}-${System.currentTimeMillis()}",
                 studentId = s.id,
                 studentName = s.name,
-                grade = s.grade.ifBlank { activeClass.take(2).trimEnd('-') },
-                section = s.section.ifBlank { "A" },
-                examName = examName,
-                term = termName,
-                subjectMarks = mapOf(
-                  "Tamil" to (markTamil.toIntOrNull() ?: 90),
-                  "English" to (markEnglish.toIntOrNull() ?: 85),
-                  "Mathematics" to (markMaths.toIntOrNull() ?: 95),
-                  "Science" to (markScience.toIntOrNull() ?: 92),
-                  "Social Studies" to (markSocial.toIntOrNull() ?: 90)
-                ),
+                grade = s.grade.ifBlank { activeClass.substringBefore("-").trim() },
+                section = s.section.ifBlank { activeClass.substringAfter("-", "A").trim() },
+                examName = examName.trim(),
+                term = termName.trim().ifBlank { examName.trim() },
+                subjectMarks = subjectScores,
                 totalMarks = tMarks,
-                maxMarks = 500,
+                maxMarks = maxM,
                 percentage = pct,
                 gradeLetter = gradeL,
-                qualitativeFeedback = qualitativeFeedback,
-                academicStrengths = academicStrengths,
-                areasForImprovement = areasForImprovement,
-                teacherConductRemarks = conductRemarks,
+                qualitativeFeedback = qualitativeFeedback.trim(),
+                academicStrengths = academicStrengths.trim(),
+                areasForImprovement = areasForImprovement.trim(),
+                teacherConductRemarks = conductRemarks.trim(),
                 teacherName = teacher.name,
                 teacherId = teacher.id,
                 principalSignature = true,
@@ -1570,12 +1740,11 @@ fun DigitalProgressReportDialog(
               )
               onSubmit(newReport)
             },
-            colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.testTag("publish_progress_report_btn")
-          ) {
-            Text("Publish to Firestore & Parent")
-          }
+            enabled = canPublish,
+            modifier = Modifier
+              .weight(1f)
+              .testTag("publish_progress_report_btn")
+          )
         }
       }
     }
@@ -1586,169 +1755,163 @@ fun DigitalProgressReportDialog(
 fun TeacherMarksDialog(
   students: List<Student>,
   initialStudentId: String? = null,
-  initialSubject: String = "Mathematics",
+  initialSubject: String = "",
+  teacherSubjects: List<String> = emptyList(),
   onDismiss: () -> Unit,
   onSubmit: (studentId: String, examName: String, marks: Map<String, Int>) -> Unit
 ) {
+  val colors = MaterialTheme.appColors
   var selectedStudentId by remember {
     mutableStateOf(initialStudentId?.takeIf { id -> students.any { it.id == id } } ?: students.firstOrNull()?.id ?: "")
   }
-  var examName by remember { mutableStateOf("Quarterly Exam") }
-  var subjectInput by remember { mutableStateOf(initialSubject.ifBlank { "Mathematics" }) }
-  var marksInput by remember { mutableStateOf("92") }
+  var examName by remember { mutableStateOf("") }
+  var subjectInput by remember { mutableStateOf(initialSubject) }
+  var marksInput by remember { mutableStateOf("") }
 
   val commonExams = listOf("Unit Test 1", "Quarterly Exam", "Mid-Term Assessment", "Half-Yearly Exam", "Revision Test 1", "Annual Exam")
-  val commonSubjects = listOf("Mathematics", "Science", "English", "Tamil", "Social Science", "Physics", "Chemistry", "Biology", "Computer Science")
+  val commonSubjects = remember(teacherSubjects, initialSubject) {
+    (teacherSubjects + listOf(initialSubject, "Mathematics", "Science", "English", "Tamil", "Social Science", "Physics", "Chemistry", "Biology", "Computer Science"))
+      .map { it.trim() }
+      .filter { it.isNotBlank() }
+      .distinct()
+  }
 
   Dialog(onDismissRequest = onDismiss) {
-    Card(
-      shape = RoundedCornerShape(20.dp),
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-      elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-      modifier = Modifier.fillMaxWidth().testTag("enter_marks_dialog")
+    PremiumCard(
+      contentPadding = PaddingValues(20.dp),
+      cornerRadius = 20.dp,
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("enter_marks_dialog")
     ) {
-      Column(
-        modifier = Modifier
-          .padding(20.dp)
-          .verticalScroll(rememberScrollState())
-      ) {
-        Text("Record Student Exam Marks", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = SchoolMaroonPrimary)
-        Text("Enter subject score and exam name to plot live on student & parent D3 trend charts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        DialogHeader(
+          title = "Record Student Exam Marks",
+          subtitle = "Enter subject score to plot on parent & student trend charts",
+          icon = Icons.Outlined.School,
+          onClose = onDismiss,
+          closeIcon = Icons.Outlined.Close
+        )
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Student selector
-        Text("Select Student:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+        Text("Select Student", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
         Spacer(modifier = Modifier.height(6.dp))
         Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
           students.forEach { s ->
-            val isSelected = selectedStudentId == s.id
-            Surface(
-              shape = RoundedCornerShape(10.dp),
-              color = if (isSelected) SchoolMaroonPrimary else MaterialTheme.colorScheme.surface,
-              border = if (isSelected) null else BorderStroke(1.dp, Color(0xFFCBD5E1)),
-              modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .clickable { selectedStudentId = s.id }
-                .testTag("mark_student_chip_${s.id}")
-            ) {
-              Text(
-                text = "${s.rollNo}. ${s.name}",
-                fontSize = 11.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-              )
-            }
+            PremiumChip(
+              label = "${s.rollNo}. ${s.name}",
+              selected = selectedStudentId == s.id,
+              onClick = { selectedStudentId = s.id },
+              modifier = Modifier.testTag("mark_student_chip_${s.id}")
+            )
           }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Exam Name
-        Text("Exam Name:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
-        Spacer(modifier = Modifier.height(4.dp))
+        Text("Exam Name", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+        Spacer(modifier = Modifier.height(6.dp))
         Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
           commonExams.forEach { ex ->
-            val isSelected = examName == ex
-            Surface(
-              shape = RoundedCornerShape(8.dp),
-              color = if (isSelected) SchoolMaroonPrimary.copy(alpha = 0.15f) else Color(0xFFF1F5F9),
-              border = if (isSelected) BorderStroke(1.dp, SchoolMaroonPrimary) else null,
-              modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { examName = ex }
-            ) {
-              Text(
-                text = ex,
-                fontSize = 10.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                color = if (isSelected) SchoolMaroonPrimary else Color(0xFF334155),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-              )
-            }
+            PremiumChip(
+              label = ex,
+              selected = examName == ex,
+              onClick = { examName = ex }
+            )
           }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         OutlinedTextField(
           value = examName,
           onValueChange = { examName = it },
           label = { Text("Exam / Assessment Title") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth().testTag("exam_name_input")
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("exam_name_input")
         )
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Subject
-        Text("Subject:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
-        Spacer(modifier = Modifier.height(4.dp))
+        Text("Subject", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+        Spacer(modifier = Modifier.height(6.dp))
         Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
           commonSubjects.forEach { subj ->
-            val isSelected = subjectInput == subj
-            Surface(
-              shape = RoundedCornerShape(8.dp),
-              color = if (isSelected) SchoolMaroonPrimary.copy(alpha = 0.15f) else Color(0xFFF1F5F9),
-              border = if (isSelected) BorderStroke(1.dp, SchoolMaroonPrimary) else null,
-              modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { subjectInput = subj }
-            ) {
-              Text(
-                text = subj,
-                fontSize = 10.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                color = if (isSelected) SchoolMaroonPrimary else Color(0xFF334155),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-              )
-            }
+            PremiumChip(
+              label = subj,
+              selected = subjectInput == subj,
+              onClick = { subjectInput = subj }
+            )
           }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         OutlinedTextField(
           value = subjectInput,
           onValueChange = { subjectInput = it },
           label = { Text("Subject (e.g. Mathematics, Science)") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth().testTag("subject_mark_input")
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("subject_mark_input")
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedTextField(
           value = marksInput,
           onValueChange = { marksInput = it },
           label = { Text("Mark Scored (out of 100)") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth().testTag("marks_score_input")
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("marks_score_input")
         )
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-          TextButton(onClick = onDismiss) { Text("Cancel") }
-          Spacer(modifier = Modifier.width(8.dp))
-          Button(
+        val parsedScore = marksInput.toIntOrNull()
+        val canSaveMarks = selectedStudentId.isNotBlank() &&
+          examName.isNotBlank() &&
+          subjectInput.isNotBlank() &&
+          parsedScore != null && parsedScore in 0..100
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          PremiumSecondaryButton(
+            text = "Cancel",
+            onClick = onDismiss,
+            modifier = Modifier.weight(1f)
+          )
+          PremiumPrimaryButton(
+            text = "Save Mark",
             onClick = {
-              val score = marksInput.toIntOrNull() ?: 90
-              val finalSubj = subjectInput.ifBlank { "Mathematics" }
-              val finalExam = examName.ifBlank { "Term Assessment" }
-              onSubmit(selectedStudentId, finalExam, mapOf(finalSubj to score))
+              val score = parsedScore ?: return@PremiumPrimaryButton
+              onSubmit(selectedStudentId, examName.trim(), mapOf(subjectInput.trim() to score))
             },
-            colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.testTag("save_marks_btn")
-          ) {
-            Text("Save & Publish Mark", fontWeight = FontWeight.Bold)
-          }
+            enabled = canSaveMarks,
+            modifier = Modifier
+              .weight(1f)
+              .testTag("save_marks_btn")
+          )
         }
       }
     }
@@ -1763,43 +1926,36 @@ fun TeacherAssignHomeworkDialog(
   onSubmit: (title: String, subject: String, description: String, targetClasses: List<String>, dueDate: String, priority: String, aiHint: String) -> Unit,
   onAiDraft: (topic: String, details: String, onResult: (String) -> Unit) -> Unit
 ) {
+  val colors = MaterialTheme.appColors
   var title by remember { mutableStateOf("") }
-  var subject by remember { mutableStateOf("Mathematics") }
+  var subject by remember { mutableStateOf("") }
   var description by remember { mutableStateOf("") }
-  var dueDate by remember { mutableStateOf("2026-11-15") }
-  var selectedPriority by remember { mutableStateOf("NORMAL") }
+  var dueDate by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())) }
+  val selectedPriority by remember { mutableStateOf("NORMAL") }
   var aiHintText by remember { mutableStateOf("") }
   var isAiGenerating by remember { mutableStateOf(false) }
 
   val allSchoolClasses = remember {
-    listOf("All", "Pre-KG", "LKG", "UKG", "1-A", "2-A", "3-A", "4-A", "5-A", "6-A", "7-A", "8-A", "9-A", "10-A", "10-B", "11-A", "12-A")
+    listOf("All", "Pre-KG", "LKG", "LKG-A", "LKG-B", "UKG", "UKG-A", "UKG-B", "1-A", "1-B", "2-A", "2-B", "3-A", "3-B", "4-A", "4-B", "5-A", "5-B", "6-A", "6-B", "7-A", "7-B", "8-A", "8-B", "9-A", "9-B", "10-A", "10-B", "11-A", "11-B", "12-A", "12-B")
   }
-  var selectedClasses by remember { mutableStateOf(setOf(if (initialClass.isNotBlank()) initialClass else "10-A")) }
+  var selectedClasses by remember { mutableStateOf(if (initialClass.isNotBlank()) setOf(initialClass) else emptySet()) }
 
   Dialog(onDismissRequest = onDismiss) {
-    Card(
-      shape = RoundedCornerShape(16.dp),
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-      elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+    PremiumCard(
+      contentPadding = PaddingValues(20.dp),
+      cornerRadius = 20.dp,
       modifier = Modifier
         .fillMaxWidth()
         .padding(vertical = 12.dp)
         .testTag("assign_homework_dialog")
     ) {
-      Column(
-        modifier = Modifier
-          .padding(18.dp)
-          .verticalScroll(rememberScrollState())
-      ) {
-        Text(
-          text = "Assign Class Homework",
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-          color = SchoolMaroonPrimary
-        )
-        Text(
-          text = "Assign tasks for each class or multiple selected classes",
-          style = MaterialTheme.typography.bodySmall,
-          color = Color(0xFF64748B)
+      Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        DialogHeader(
+          title = "Assign Class Homework",
+          subtitle = "Assign tasks for one or multiple selected classes",
+          icon = Icons.Outlined.Assignment,
+          onClose = onDismiss,
+          closeIcon = Icons.Outlined.Close
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -1809,7 +1965,11 @@ fun TeacherAssignHomeworkDialog(
           onValueChange = { subject = it },
           label = { Text("Subject (e.g. Mathematics, Science)") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth().testTag("homework_subject_input")
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("homework_subject_input")
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -1820,7 +1980,11 @@ fun TeacherAssignHomeworkDialog(
           label = { Text("Homework Title / Chapter *") },
           placeholder = { Text("e.g. Exercise 4.2 Quadratic Equations") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth().testTag("homework_title_input")
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("homework_title_input")
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -1831,7 +1995,11 @@ fun TeacherAssignHomeworkDialog(
           label = { Text("Instructions / Questions *") },
           placeholder = { Text("Complete questions 1 to 10 in class notebook...") },
           maxLines = 4,
-          modifier = Modifier.fillMaxWidth().testTag("homework_desc_input")
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("homework_desc_input")
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -1841,18 +2009,21 @@ fun TeacherAssignHomeworkDialog(
           onValueChange = { dueDate = it },
           label = { Text("Submission Due Date (YYYY-MM-DD)") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth().testTag("homework_due_date_input")
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("homework_due_date_input")
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Target Classes Multi-Select
         Text(
-          text = "Target Classes (Select specific or All):",
-          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-          color = SchoolMaroonPrimary
+          text = "Target Classes (Select specific or All)",
+          style = MaterialTheme.typography.labelMedium,
+          color = colors.textPrimary
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Row(
           modifier = Modifier
             .fillMaxWidth()
@@ -1861,37 +2032,26 @@ fun TeacherAssignHomeworkDialog(
         ) {
           allSchoolClasses.forEach { cls ->
             val isSelected = selectedClasses.contains(cls)
-            Surface(
-              shape = RoundedCornerShape(8.dp),
-              color = if (isSelected) SchoolMaroonPrimary else Color(0xFFF1F5F9),
-              border = BorderStroke(1.dp, if (isSelected) SchoolMaroonPrimary else Color(0xFFCBD5E1)),
-              modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable {
-                  selectedClasses = if (cls == "All") {
-                    if (isSelected) emptySet() else setOf("All")
-                  } else {
-                    val withoutAll = selectedClasses - "All"
-                    if (isSelected) withoutAll - cls else withoutAll + cls
-                  }
+            PremiumChip(
+              label = cls,
+              selected = isSelected,
+              onClick = {
+                selectedClasses = if (cls == "All") {
+                  if (isSelected) emptySet() else setOf("All")
+                } else {
+                  val withoutAll = selectedClasses - "All"
+                  if (isSelected) withoutAll - cls else withoutAll + cls
                 }
-                .testTag("homework_class_chip_$cls")
-            ) {
-              Text(
-                text = cls,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isSelected) Color.White else Color(0xFF334155),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-              )
-            }
+              },
+              modifier = Modifier.testTag("homework_class_chip_$cls")
+            )
           }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Gemini AI Assistance Button
-        OutlinedButton(
+        PremiumSecondaryButton(
+          text = if (isAiGenerating) "Drafting Study Guide..." else "Generate AI Practice Hints",
           onClick = {
             if (title.isNotBlank() || subject.isNotBlank()) {
               isAiGenerating = true
@@ -1904,51 +2064,53 @@ fun TeacherAssignHomeworkDialog(
               }
             }
           },
-          modifier = Modifier.fillMaxWidth().testTag("ai_assist_homework_btn")
-        ) {
-          Text(
-            text = if (isAiGenerating) "✨ Gemini Drafting Study Guide..." else "✨ Generate AI Practice Hints with Gemini",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = SchoolMaroonPrimary
-          )
-        }
+          icon = Icons.Outlined.AutoAwesome,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ai_assist_homework_btn")
+        )
 
         if (aiHintText.isNotBlank()) {
           Spacer(modifier = Modifier.height(8.dp))
-          Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = Color(0xFFF0FDF4),
-            border = BorderStroke(1.dp, Color(0xFF86EFAC)),
-            modifier = Modifier.fillMaxWidth()
+          PremiumSubCard(
+            containerColor = colors.successContainer,
+            borderColor = colors.success.copy(alpha = 0.35f),
+            contentPadding = PaddingValues(10.dp)
           ) {
-            Column(modifier = Modifier.padding(10.dp)) {
-              Text("✨ Gemini Study Hint:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color(0xFF166534))
-              Spacer(modifier = Modifier.height(2.dp))
-              Text(text = aiHintText, style = MaterialTheme.typography.bodySmall, color = Color(0xFF14532D))
-            }
+            Text(
+              text = "AI Study Hint",
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+              color = colors.success
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+              text = aiHintText,
+              style = MaterialTheme.typography.bodySmall,
+              color = colors.textPrimary
+            )
           }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-          TextButton(onClick = onDismiss) { Text("Cancel") }
-          Spacer(modifier = Modifier.width(8.dp))
-          Button(
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          PremiumSecondaryButton(
+            text = "Cancel",
+            onClick = onDismiss,
+            modifier = Modifier.weight(1f)
+          )
+          PremiumPrimaryButton(
+            text = "Publish Homework",
             onClick = {
-              if (title.isNotBlank()) {
-                val targets = if (selectedClasses.isEmpty()) listOf(initialClass.ifBlank { "10-A" }) else selectedClasses.toList()
-                onSubmit(title, subject, description, targets, dueDate, selectedPriority, aiHintText)
+              if (title.isNotBlank() && subject.isNotBlank() && selectedClasses.isNotEmpty()) {
+                onSubmit(title.trim(), subject.trim(), description.trim(), selectedClasses.toList(), dueDate.trim(), selectedPriority, aiHintText)
               }
             },
-            enabled = title.isNotBlank(),
-            colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.testTag("submit_homework_btn")
-          ) {
-            Text("Publish Homework", fontWeight = FontWeight.Bold)
-          }
+            enabled = title.isNotBlank() && subject.isNotBlank() && selectedClasses.isNotEmpty(),
+            modifier = Modifier
+              .weight(1f)
+              .testTag("submit_homework_btn")
+          )
         }
       }
     }
@@ -1960,44 +2122,37 @@ fun TeacherAssignHomeworkDialog(
 fun TeacherPostCircularDialog(
   initialClass: String,
   onDismiss: () -> Unit,
-  onSubmit: (title: String, content: String, category: com.example.data.model.NoticeCategory, audience: String, targetClasses: List<String>) -> Unit,
+  onSubmit: (title: String, content: String, category: NoticeCategory, audience: String, targetClasses: List<String>) -> Unit,
   onAiDraft: (topic: String, details: String, onResult: (String) -> Unit) -> Unit
 ) {
+  val colors = MaterialTheme.appColors
   var title by remember { mutableStateOf("") }
   var content by remember { mutableStateOf("") }
-  var selectedCategory by remember { mutableStateOf(com.example.data.model.NoticeCategory.CIRCULAR) }
-  var selectedAudience by remember { mutableStateOf("ALL") }
+  val selectedCategory by remember { mutableStateOf(NoticeCategory.CIRCULAR) }
+  val selectedAudience by remember { mutableStateOf("ALL") }
   var isAiDrafting by remember { mutableStateOf(false) }
 
   val allSchoolClasses = remember {
-    listOf("All", "Pre-KG", "LKG", "UKG", "1-A", "2-A", "3-A", "4-A", "5-A", "6-A", "7-A", "8-A", "9-A", "10-A", "10-B", "11-A", "12-A")
+    listOf("All", "Pre-KG", "LKG", "UKG", "1-A", "1-B", "2-A", "2-B", "3-A", "3-B", "4-A", "4-B", "5-A", "5-B", "6-A", "6-B", "7-A", "7-B", "8-A", "8-B", "9-A", "9-B", "10-A", "10-B", "11-A", "11-B", "12-A", "12-B")
   }
-  var selectedClasses by remember { mutableStateOf(setOf(if (initialClass.isNotBlank()) initialClass else "10-A")) }
+  var selectedClasses by remember { mutableStateOf(if (initialClass.isNotBlank()) setOf(initialClass) else setOf("All")) }
 
   Dialog(onDismissRequest = onDismiss) {
-    Card(
-      shape = RoundedCornerShape(16.dp),
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-      elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+    PremiumCard(
+      contentPadding = PaddingValues(20.dp),
+      cornerRadius = 20.dp,
       modifier = Modifier
         .fillMaxWidth()
         .padding(vertical = 12.dp)
         .testTag("post_circular_dialog")
     ) {
-      Column(
-        modifier = Modifier
-          .padding(18.dp)
-          .verticalScroll(rememberScrollState())
-      ) {
-        Text(
-          text = "Post Class Circular",
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-          color = SchoolMaroonPrimary
-        )
-        Text(
-          text = "Publish targeted circulars for specific classes or entire school",
-          style = MaterialTheme.typography.bodySmall,
-          color = Color(0xFF64748B)
+      Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        DialogHeader(
+          title = "Post Class Circular",
+          subtitle = "Publish targeted circulars for specific classes or entire school",
+          icon = Icons.Outlined.Campaign,
+          onClose = onDismiss,
+          closeIcon = Icons.Outlined.Close
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -2008,7 +2163,11 @@ fun TeacherPostCircularDialog(
           label = { Text("Circular Title *") },
           placeholder = { Text("e.g. Science Fair Project Submission") },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth().testTag("circular_title_input")
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("circular_title_input")
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -2019,18 +2178,21 @@ fun TeacherPostCircularDialog(
           label = { Text("Notice Content *") },
           placeholder = { Text("Enter official circular details for students and parents...") },
           maxLines = 5,
-          modifier = Modifier.fillMaxWidth().testTag("circular_content_input")
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("circular_content_input")
         )
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Target Classes Multi-Select
         Text(
-          text = "Target Classes:",
-          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-          color = SchoolMaroonPrimary
+          text = "Target Classes",
+          style = MaterialTheme.typography.labelMedium,
+          color = colors.textPrimary
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Row(
           modifier = Modifier
             .fillMaxWidth()
@@ -2039,37 +2201,26 @@ fun TeacherPostCircularDialog(
         ) {
           allSchoolClasses.forEach { cls ->
             val isSelected = selectedClasses.contains(cls)
-            Surface(
-              shape = RoundedCornerShape(8.dp),
-              color = if (isSelected) SchoolMaroonPrimary else Color(0xFFF1F5F9),
-              border = BorderStroke(1.dp, if (isSelected) SchoolMaroonPrimary else Color(0xFFCBD5E1)),
-              modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable {
-                  selectedClasses = if (cls == "All") {
-                    if (isSelected) emptySet() else setOf("All")
-                  } else {
-                    val withoutAll = selectedClasses - "All"
-                    if (isSelected) withoutAll - cls else withoutAll + cls
-                  }
+            PremiumChip(
+              label = cls,
+              selected = isSelected,
+              onClick = {
+                selectedClasses = if (cls == "All") {
+                  if (isSelected) emptySet() else setOf("All")
+                } else {
+                  val withoutAll = selectedClasses - "All"
+                  if (isSelected) withoutAll - cls else withoutAll + cls
                 }
-                .testTag("circular_class_chip_$cls")
-            ) {
-              Text(
-                text = cls,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isSelected) Color.White else Color(0xFF334155),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-              )
-            }
+              },
+              modifier = Modifier.testTag("circular_class_chip_$cls")
+            )
           }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Gemini AI Draft Button
-        OutlinedButton(
+        PremiumSecondaryButton(
+          text = if (isAiDrafting) "Drafting with AI..." else "Draft Circular with AI",
           onClick = {
             if (title.isNotBlank()) {
               isAiDrafting = true
@@ -2079,38 +2230,201 @@ fun TeacherPostCircularDialog(
               }
             }
           },
-          modifier = Modifier.fillMaxWidth().testTag("ai_draft_circular_btn")
-        ) {
-          Text(
-            text = if (isAiDrafting) "✨ Drafting with Gemini AI..." else "✨ Draft Circular with Gemini AI",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = SchoolMaroonPrimary
-          )
-        }
+          icon = Icons.Outlined.AutoAwesome,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ai_draft_circular_btn")
+        )
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-          TextButton(onClick = onDismiss) { Text("Cancel") }
-          Spacer(modifier = Modifier.width(8.dp))
-          Button(
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          PremiumSecondaryButton(
+            text = "Cancel",
+            onClick = onDismiss,
+            modifier = Modifier.weight(1f)
+          )
+          PremiumPrimaryButton(
+            text = "Publish Circular",
             onClick = {
-              if (title.isNotBlank() && content.isNotBlank()) {
-                val targets = if (selectedClasses.isEmpty()) listOf(initialClass.ifBlank { "10-A" }) else selectedClasses.toList()
-                onSubmit(title, content, selectedCategory, selectedAudience, targets)
+              if (title.isNotBlank() && content.isNotBlank() && selectedClasses.isNotEmpty()) {
+                onSubmit(title.trim(), content.trim(), selectedCategory, selectedAudience, selectedClasses.toList())
               }
             },
-            enabled = title.isNotBlank() && content.isNotBlank(),
-            colors = ButtonDefaults.buttonColors(containerColor = SchoolMaroonPrimary),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.testTag("submit_circular_btn")
-          ) {
-            Text("Publish Circular", fontWeight = FontWeight.Bold)
-          }
+            enabled = title.isNotBlank() && content.isNotBlank() && selectedClasses.isNotEmpty(),
+            modifier = Modifier
+              .weight(1f)
+              .testTag("submit_circular_btn")
+          )
         }
       }
     }
   }
 }
 
+@Composable
+fun ContactParentDialog(
+  student: Student,
+  teacher: UserProfile,
+  onDismiss: () -> Unit,
+  onSendApprovedSchoolNote: (title: String, message: String) -> Unit
+) {
+  val context = LocalContext.current
+  val colors = MaterialTheme.appColors
+  var noteTitle by remember { mutableStateOf("Teacher Communication: ${student.name}") }
+  var noteMessage by remember {
+    mutableStateOf("Dear ${student.parentName.ifBlank { "Parent" }}, this is ${teacher.name} (${teacher.classTeacherFor.ifBlank { teacher.subjectSpecialization }}) regarding ${student.name} (Class ${student.classSection}). ")
+  }
+
+  val approvedTemplates = listOf(
+    "Attendance Follow-up" to "Dear Parent, ${student.name}'s monthly attendance is ${student.attendanceRate}%. Please ensure regular school attendance.",
+    "Academic Praise" to "Dear Parent, ${student.name} demonstrated commendable performance and focus in class today. Keep encouraging!",
+    "Parent-Teacher Meet" to "Dear Parent, kindly meet me at the school staff room regarding ${student.name}'s upcoming exam preparation."
+  )
+
+  Dialog(onDismissRequest = onDismiss) {
+    PremiumCard(
+      contentPadding = PaddingValues(20.dp),
+      cornerRadius = 20.dp,
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("contact_parent_dialog")
+    ) {
+      Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        DialogHeader(
+          title = "Approved Parent Communication",
+          subtitle = "Student: ${student.name} (Class ${student.classSection})",
+          icon = Icons.Outlined.Phone,
+          onClose = onDismiss,
+          closeIcon = Icons.Outlined.Close
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        PremiumSubCard(contentPadding = PaddingValues(12.dp)) {
+          Text(
+            text = "Parent / Guardian: ${student.parentName.ifBlank { "Registered Guardian" }}",
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.textPrimary
+          )
+          Text(
+            text = "Phone: ${student.parentPhone.ifBlank { "On School Record" }}",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.secondaryBlue
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            PremiumPrimaryButton(
+              text = "Call Parent",
+              onClick = {
+                if (student.parentPhone.isNotBlank()) {
+                  try {
+                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${student.parentPhone}"))
+                    context.startActivity(intent)
+                  } catch (_: Exception) {}
+                } else {
+                  Toast.makeText(context, "Parent phone number not listed", Toast.LENGTH_SHORT).show()
+                }
+              },
+              icon = Icons.Outlined.Phone,
+              containerColor = colors.success,
+              modifier = Modifier
+                .weight(1f)
+                .testTag("call_parent_action_btn")
+            )
+            PremiumSecondaryButton(
+              text = "SMS",
+              onClick = {
+                if (student.parentPhone.isNotBlank()) {
+                  try {
+                    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${student.parentPhone}")).apply {
+                      putExtra("sms_body", noteMessage)
+                    }
+                    context.startActivity(intent)
+                  } catch (_: Exception) {}
+                } else {
+                  Toast.makeText(context, "Parent phone number not listed", Toast.LENGTH_SHORT).show()
+                }
+              },
+              icon = Icons.Outlined.Sms,
+              modifier = Modifier
+                .weight(1f)
+                .testTag("sms_parent_action_btn")
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+          text = "Quick Approved Templates",
+          style = MaterialTheme.typography.labelMedium,
+          color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          approvedTemplates.forEach { (label, body) ->
+            PremiumChip(
+              label = label,
+              selected = noteTitle.startsWith(label),
+              onClick = {
+                noteTitle = "$label: ${student.name}"
+                noteMessage = body
+              }
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+          value = noteTitle,
+          onValueChange = { noteTitle = it },
+          label = { Text("Subject / Communication Header") },
+          singleLine = true,
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+          value = noteMessage,
+          onValueChange = { noteMessage = it },
+          label = { Text("Approved Official Message") },
+          maxLines = 4,
+          shape = RoundedCornerShape(12.dp),
+          colors = premiumOutlinedTextFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("approved_parent_msg_input")
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          PremiumSecondaryButton(
+            text = "Cancel",
+            onClick = onDismiss,
+            modifier = Modifier.weight(1f)
+          )
+          PremiumPrimaryButton(
+            text = "Send Note",
+            onClick = {
+              onSendApprovedSchoolNote(noteTitle, "[To ${student.parentName.ifBlank { "Parent" }}] $noteMessage")
+            },
+            enabled = noteTitle.isNotBlank() && noteMessage.isNotBlank(),
+            icon = Icons.Outlined.Campaign,
+            modifier = Modifier
+              .weight(1f)
+              .testTag("send_approved_parent_note_btn")
+          )
+        }
+      }
+    }
+  }
+}
