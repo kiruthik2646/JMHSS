@@ -3,13 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>JMHSS Interactive Demo Web App — Jayanthi Matric Hr. Sec. School</title>
+  <title>JMHSS Interactive Demo App — Jayanthi Matric Hr. Sec. School</title>
   <link rel="icon" type="image/jpeg" href="school_logo.jpg" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="apple-touch-icon" href="school_logo.jpg" />
+  <link rel="manifest" href="manifest-demo.json" />
+  <meta name="theme-color" content="#14243A" />
   <style>
     :root {
       --navy: #14243A; --blue: #315E91; --bg: #F5F7FA; --card: #FFFFFF; --subcard: #F8FAFC;
@@ -22,7 +20,7 @@
       --bg: #0D1520; --card: #142031; --subcard: #1A283D; --text: #F1F5F9; --muted: #9AA8BD; --border: #26364D;
       --success-bg: rgba(39,132,91,.18); --warning-bg: rgba(214,154,53,.16); --error-bg: rgba(217,83,83,.18);
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: var(--bg); color: var(--text); line-height: 1.5; }
     .topbar { background: var(--navy); color: #FFF; padding: 12px 16px; border-bottom: 3px solid var(--blue); }
     .topbar-inner { max-width: 1080px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
@@ -81,7 +79,7 @@
     .kpi-val { font-size: 18px; font-weight: 700; color: var(--text); }
     .kpi-lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
     .row-item { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; margin-top: 8px; background: var(--subcard); font-size: 13.5px; }
-    .map-canvas { width: 100%; height: 280px; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; }
+    .map-canvas { width: 100%; height: 280px; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; background: var(--subcard); }
     .emergency-banner { background: var(--error-bg); border: 1px solid var(--error); color: var(--text); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .toast { position: fixed; bottom: 20px; right: 20px; background: var(--navy); color: #FFF; padding: 12px 18px; border-radius: 12px; font-size: 13.5px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 9999; box-shadow: 0 8px 24px rgba(0,0,0,0.25); }
     .toast.visible { opacity: 1; }
@@ -90,7 +88,10 @@
 <body>
   <div id="portalRoot"></div>
   <div id="toastBox" class="toast"></div>
-  <script>window.JMHSS_PORTAL_MODE = 'DEMO';</script>
+  <script>
+    window.JMHSS_PORTAL_MODE = 'DEMO';
+    if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(function () {}); }
+  </script>
   <script src="./portal-engine.js"></script>
 </body>
 </html>

@@ -606,11 +606,9 @@ private fun generateGoogleMapsHtml(
     <head>
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-      <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
       <style>
         body, html { margin: 0; padding: 0; width: 100%; height: 100%; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; }
-        #map { width: 100%; height: 100%; background: #F5F7FA; }
+        #map { width: 100%; height: 100%; background: #EEF3F9; }
         .gm-top-controls {
           position: absolute;
           top: 10px;
@@ -739,7 +737,24 @@ private fun generateGoogleMapsHtml(
       </style>
     </head>
     <body>
-      <div id="map"></div>
+      <div id="map">
+        <svg viewBox="0 0 400 260" style="width:100%; height:100%; display:block; background:#EEF3F9;">
+          <defs>
+            <pattern id="wGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+              <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#DCE5F0" stroke-width="1"/>
+            </pattern>
+          </defs>
+          <rect width="400" height="260" fill="url(#wGrid)" />
+          <circle cx="110" cy="145" r="34" fill="rgba(49,94,145,0.14)" stroke="#315E91" stroke-dasharray="5,5" stroke-width="1.5" />
+          <polyline fill="none" stroke="#315E91" stroke-width="3.5" points="110,145 205,115 305,150" />
+          <circle cx="305" cy="150" r="7" fill="#6D28D9" stroke="#FFF" stroke-width="2" />
+          <text x="305" y="138" text-anchor="middle" font-size="10" font-weight="700" fill="#14243A">JMHSS Campus</text>
+          <circle cx="110" cy="145" r="7" fill="#27845B" stroke="#FFF" stroke-width="2" />
+          <text x="110" y="168" text-anchor="middle" font-size="10" font-weight="700" fill="#27845B">$studentStop</text>
+          <circle cx="205" cy="115" r="10" fill="#14243A" stroke="#FFF" stroke-width="2" />
+          <text x="205" y="98" text-anchor="middle" font-size="11" font-weight="700" fill="#14243A">$busName</text>
+        </svg>
+      </div>
 
       <div class="gm-top-controls">
         <div class="gm-pill-group">
@@ -812,10 +827,26 @@ private fun generateGoogleMapsHtml(
           }
         }
 
+        var leafletRequested = false;
         function initFallbackMap() {
-          if (lMap || typeof L === 'undefined') return;
+          if (lMap) return;
+          if (typeof L === 'undefined') {
+            if (leafletRequested) return;
+            leafletRequested = true;
+            var css = document.createElement('link');
+            css.rel = 'stylesheet';
+            css.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+            document.head.appendChild(css);
+            var s = document.createElement('script');
+            s.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+            s.async = true;
+            s.onload = function() { initFallbackMap(); };
+            document.head.appendChild(s);
+            return;
+          }
           document.getElementById('mapEngineBadge').innerText = 'LIVE GPS';
           document.getElementById('btnTraffic').style.display = 'none';
+          document.getElementById('map').innerHTML = '';
           lMap = L.map('map', { zoomControl: false, attributionControl: false }).setView(busPos, 14);
           lRoadLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(lMap);
           lSatLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });

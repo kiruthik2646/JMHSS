@@ -159,6 +159,15 @@
 
   let state = loadState();
   let leafletMapInstance = null;
+  let deferredInstallPrompt = null;
+  let leafletLoadingPromise = null;
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    const btn = document.getElementById('portalInstallBtn');
+    if (btn) btn.style.display = 'inline-flex';
+  });
 
   function activeBusNames() {
     const names = new Set();
@@ -282,10 +291,11 @@
             <img src="school_logo.jpg" alt="JMHSS Logo" class="brand-logo" />
             <div>
               <div class="brand-title">${esc(strings.title)}</div>
-              <div class="brand-sub">Tiruppur · Tamil Nadu (Asia-South1) · <span class="badge ${IS_DEMO ? 'badge-warn' : 'badge-ok'}">${IS_DEMO ? 'INTERACTIVE DEMO' : 'LIVE PRODUCTION'}</span></div>
+              <div class="brand-sub">Tiruppur · TN · DB: asia-south1 (Mumbai) · <span class="badge ${IS_DEMO ? 'badge-warn' : 'badge-ok'}">${IS_DEMO ? 'INTERACTIVE DEMO' : 'LIVE PRODUCTION'}</span></div>
             </div>
           </div>
           <div class="topbar-actions">
+            <button id="portalInstallBtn" type="button" class="top-btn" style="display:${deferredInstallPrompt ? 'inline-flex' : 'none'}; background:#27845B; border-color:#27845B;" onclick="window.__jmhss.installWebApk()">Install WebAPK</button>
             <select id="langSelect" class="top-select" aria-label="Select Language">
               <option value="en" ${state.language === 'en' ? 'selected' : ''}>English</option>
               <option value="ta" ${state.language === 'ta' ? 'selected' : ''}>தமிழ்</option>
@@ -1201,8 +1211,71 @@
     `;
   }
 
+  function ensureLeafletLoaded() {
+    if (typeof L !== 'undefined') return Promise.resolve(true);
+    if (leafletLoadingPromise) return leafletLoadingPromise;
+    leafletLoadingPromise = new Promise((resolve) => {
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(css);
+
+      const loadScript = (src, onFail) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.async = true;
+        s.onload = () => resolve(typeof L !== 'undefined');
+        s.onerror = onFail;
+        document.head.appendChild(s);
+      };
+      loadScript('https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js', () => {
+        loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', () => resolve(false));
+      });
+    });
+    return leafletLoadingPromise;
+  }
+
+  function renderInstantSvgMap(targetEl, route, stopCoords, stopName, campusPos) {
+    const lats = [stopCoords[0], route.lat, campusPos[0]];
+    const lngs = [stopCoords[1], route.lng, campusPos[1]];
+    const minLat = Math.min(...lats) - 0.012, maxLat = Math.max(...lats) + 0.012;
+    const minLng = Math.min(...lngs) - 0.012, maxLng = Math.max(...lngs) + 0.012;
+    const proj = (la, ln) => {
+      const x = 60 + ((ln - minLng) / (maxLng - minLng || 0.02)) * 480;
+      const y = 210 - ((la - minLat) / (maxLat - minLat || 0.02)) * 160;
+      return [Math.round(x), Math.round(y)];
+    };
+    const [sx, sy] = proj(stopCoords[0], stopCoords[1]);
+    const [bx, by] = proj(route.lat, route.lng);
+    const [cx, cy] = proj(campusPos[0], campusPos[1]);
+    const dist = haversineMeters(route.lat, route.lng, stopCoords[0], stopCoords[1]);
+    targetEl.innerHTML = `
+      <div style="position:relative; width:100%; height:100%; background:#EEF3F9; overflow:hidden;">
+        <svg viewBox="0 0 600 250" style="width:100%; height:100%; display:block;">
+          <defs>
+            <pattern id="gGrid" width="30" height="30" patternUnits="userSpaceOnUse">
+              <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#DCE5F0" stroke-width="1"/>
+            </pattern>
+          </defs>
+          <rect width="600" height="250" fill="url(#gGrid)" />
+          <circle cx="${sx}" cy="${sy}" r="38" fill="rgba(49,94,145,0.14)" stroke="#315E91" stroke-dasharray="5,5" stroke-width="1.5" />
+          <polyline fill="none" stroke="#315E91" stroke-width="4" stroke-linecap="round" points="${sx},${sy} ${bx},${by} ${cx},${cy}" />
+          <circle cx="${cx}" cy="${cy}" r="8" fill="#6D28D9" stroke="#FFF" stroke-width="2" />
+          <text x="${cx}" y="${cy - 13}" text-anchor="middle" font-size="11" font-weight="700" fill="#14243A">JMHSS Campus</text>
+          <circle cx="${sx}" cy="${sy}" r="8" fill="#27845B" stroke="#FFF" stroke-width="2" />
+          <text x="${sx}" y="${sy + 20}" text-anchor="middle" font-size="11" font-weight="700" fill="#27845B">${esc(stopName)}</text>
+          <circle cx="${bx}" cy="${by}" r="18" fill="rgba(49,94,145,0.22)" />
+          <circle cx="${bx}" cy="${by}" r="11" fill="#14243A" stroke="#FFF" stroke-width="2.5" />
+          <text x="${bx}" y="${by - 16}" text-anchor="middle" font-size="12" font-weight="800" fill="#14243A">${esc(route.busName)} (${route.speedKmh} km/h)</text>
+        </svg>
+        <div style="position:absolute; bottom:10px; left:10px; background:rgba(20,36,58,0.92); color:#FFF; padding:5px 10px; border-radius:8px; font-size:11px; font-weight:600;">
+          Instant Tiruppur GPS Radar · ~${dist}m to ${esc(stopName)}
+        </div>
+      </div>
+    `;
+  }
+
   function initVisibleMaps(user) {
-    if (typeof L === 'undefined') return;
     const parentMapEl = document.getElementById('parentBusMap');
     const driverMapEl = document.getElementById('driverBusMap');
     const targetEl = parentMapEl || driverMapEl;
@@ -1226,17 +1299,36 @@
 
     const busPos = [route.lat, route.lng];
     const campusPos = TIRUPPUR_STOPS['JMHSS Campus'];
-    leafletMapInstance = L.map(targetEl).setView(busPos, 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(leafletMapInstance);
-    L.polyline([stopCoords, busPos, campusPos], { color: '#315E91', weight: 4 }).addTo(leafletMapInstance);
-    L.circle(stopCoords, { radius: 500, color: '#315E91', fillOpacity: 0.12 }).addTo(leafletMapInstance);
-    L.marker(busPos).addTo(leafletMapInstance).bindPopup(`<b>${esc(route.busName)}</b><br>${esc(route.vehicleNumber)} · ${route.speedKmh} km/h`).openPopup();
-    L.marker(stopCoords).addTo(leafletMapInstance).bindPopup(`Stop: ${esc(stopName)}`);
-    L.marker(campusPos).addTo(leafletMapInstance).bindPopup('JMHSS Campus, Tiruppur');
-    leafletMapInstance.fitBounds([busPos, stopCoords, campusPos], { padding: [26, 26] });
+
+    // 1. Render built-in Tiruppur GPS Radar at 0ms (zero network delay)
+    renderInstantSvgMap(targetEl, route, stopCoords, stopName, campusPos);
+
+    // 2. Lazy-load Leaflet only when user opens the map screen
+    ensureLeafletLoaded().then((loaded) => {
+      const freshTarget = document.getElementById(targetEl.id);
+      if (!loaded || !freshTarget || typeof L === 'undefined') return;
+      if (leafletMapInstance) {
+        try { leafletMapInstance.remove(); } catch (_) {}
+        leafletMapInstance = null;
+      }
+      freshTarget.innerHTML = '';
+      leafletMapInstance = L.map(freshTarget).setView(busPos, 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(leafletMapInstance);
+      L.polyline([stopCoords, busPos, campusPos], { color: '#315E91', weight: 4 }).addTo(leafletMapInstance);
+      L.circle(stopCoords, { radius: 500, color: '#315E91', fillOpacity: 0.12 }).addTo(leafletMapInstance);
+      L.marker(busPos).addTo(leafletMapInstance).bindPopup(`<b>${esc(route.busName)}</b><br>${esc(route.vehicleNumber)} · ${route.speedKmh} km/h`).openPopup();
+      L.marker(stopCoords).addTo(leafletMapInstance).bindPopup(`Stop: ${esc(stopName)}`);
+      L.marker(campusPos).addTo(leafletMapInstance).bindPopup('JMHSS Campus, Tiruppur');
+      leafletMapInstance.fitBounds([busPos, stopCoords, campusPos], { padding: [26, 26] });
+    });
   }
 
   window.__jmhss = {
+    installWebApk() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      deferredInstallPrompt.userChoice.then(() => { deferredInstallPrompt = null; render(); });
+    },
     toggleTheme() {
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       if (isDark) {

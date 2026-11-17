@@ -1,0 +1,25 @@
+{
+  "id": "/real-app.html",
+  "name": "Jayanthi School App (Real Working Portal)",
+  "short_name": "Jayanthi School",
+  "description": "Official Jayanthi Matriculation Higher Secondary School App, Tiruppur (Real Production Build).",
+  "start_url": "./real-app.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14243A",
+  "theme_color": "#14243A",
+  "icons": [
+    {
+      "src": "./school_logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./school_logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
