@@ -23,7 +23,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -100,7 +100,7 @@ fun UnifiedNotificationManager(
     ) {
       val modes = listOf(
         NavMode(0, "Whole School", Icons.Outlined.Campaign, "tab_mode_school"),
-        NavMode(1, "Class Homework", Icons.Outlined.MenuBook, "tab_mode_homework"),
+        NavMode(1, "Class Homework", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook, "tab_mode_homework"),
         NavMode(2, "Van Delays", Icons.Outlined.DirectionsBus, "tab_mode_van"),
         NavMode(3, "Dispatch Log", Icons.Outlined.History, "tab_mode_history")
       )
@@ -179,7 +179,7 @@ private fun WholeSchoolAnnouncementPane(
         colors = premiumOutlinedTextFieldColors(),
         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryDropdownExpanded) },
         modifier = Modifier
-          .menuAnchor()
+          .menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable)
           .fillMaxWidth()
           .testTag("circular_category_dropdown")
       )
@@ -360,7 +360,7 @@ private fun ClassTargetedHomeworkPane(
     SectionHeader(
       title = "Class-Targeted Homework",
       subtitle = "Assign tasks directly to specific classes",
-      icon = Icons.Outlined.MenuBook
+      icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook
     )
 
     Spacer(modifier = Modifier.height(12.dp))

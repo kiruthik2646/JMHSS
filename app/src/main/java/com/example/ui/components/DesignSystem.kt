@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -321,10 +322,20 @@ fun PremiumRoleHeader(
   modifier: Modifier = Modifier
 ) {
   val colors = MaterialTheme.appColors
+  val headerBrush = Brush.linearGradient(
+    colors = if (colors.isDark) {
+      listOf(colors.headerNavy, colors.subCardBackground)
+    } else {
+      listOf(colors.headerNavy, colors.secondaryBlue)
+    }
+  )
   Surface(
-    shape = RoundedCornerShape(16.dp),
-    color = colors.headerNavy,
-    modifier = modifier.fillMaxWidth()
+    shape = RoundedCornerShape(18.dp),
+    color = Color.Transparent,
+    modifier = modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(18.dp))
+      .background(headerBrush)
   ) {
     Row(
       modifier = Modifier
@@ -553,8 +564,8 @@ fun PremiumChip(
     color = bg,
     border = BorderStroke(1.dp, border),
     modifier = modifier
-      .defaultMinSize(minHeight = 40.dp)
-      .clip(RoundedCornerShape(10.dp))
+      .defaultMinSize(minHeight = 48.dp)
+      .clip(RoundedCornerShape(12.dp))
       .clickable(onClick = onClick)
   ) {
     Row(

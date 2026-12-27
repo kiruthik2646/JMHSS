@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PostAdd
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -90,6 +91,9 @@ fun ManagementPortalScreen(
   students: List<Student> = emptyList(),
   onAssignHomework: (title: String, subject: String, description: String, targetClasses: List<String>, dueDate: String, priority: String) -> Unit = { _, _, _, _, _, _ -> },
   onDispatchVanDelay: (routeId: String, delayMessage: String) -> Unit = { _, _ -> },
+  timetableEntries: List<com.example.data.model.TimetableEntry> = emptyList(),
+  onSaveTimetableEntry: (com.example.data.model.TimetableEntry) -> Unit = {},
+  onDeleteTimetableEntry: (String) -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   val colors = MaterialTheme.appColors
@@ -121,12 +125,13 @@ fun ManagementPortalScreen(
   var examRoom by remember { mutableStateOf("") }
   var examSyllabus by remember { mutableStateOf("") }
 
-  val tabs = remember(notices.size, gradeAnnouncements.size, examSchedules.size) {
+  val tabs = remember(notices.size, gradeAnnouncements.size, examSchedules.size, timetableEntries.size) {
     listOf(
       PremiumTabItem("Circulars", Icons.Outlined.Campaign, "tab_office_circulars", notices.size),
       PremiumTabItem("Grade Notices", Icons.Outlined.NotificationsActive, "tab_office_announcements", gradeAnnouncements.size),
       PremiumTabItem("Exam Schedules", Icons.Outlined.Assessment, "tab_office_exams", examSchedules.size),
-      PremiumTabItem("Unified Dispatcher", Icons.Outlined.PostAdd, "tab_office_dispatcher")
+      PremiumTabItem("Unified Dispatcher", Icons.Outlined.PostAdd, "tab_office_dispatcher"),
+      PremiumTabItem("Timetable", Icons.Outlined.Schedule, "tab_office_timetable")
     )
   }
 
@@ -271,7 +276,7 @@ fun ManagementPortalScreen(
                     shape = RoundedCornerShape(12.dp),
                     colors = premiumOutlinedTextFieldColors(),
                     modifier = Modifier
-                      .menuAnchor()
+                      .menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable)
                       .fillMaxWidth()
                   )
                   ExposedDropdownMenu(
@@ -820,6 +825,32 @@ fun ManagementPortalScreen(
               onAiDraftRequest = { topic, onResult ->
                 onDraftCircularWithAi(topic, "School Community", "Official Announcement", onResult)
               }
+            )
+          }
+        }
+      }
+
+      4 -> {
+        LazyColumn(
+          modifier = Modifier.fillMaxSize(),
+          contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 14.dp,
+            bottom = 24.dp + navBarBottom
+          )
+        ) {
+          item {
+            val classes = (students.map { it.classSection } + listOf("10-A", "10-B", "8-A", "12-A")).distinct()
+            com.example.ui.components.TimetableScheduleView(
+              entries = timetableEntries,
+              availableClasses = classes,
+              initialClassSection = classes.firstOrNull() ?: "10-A",
+              canEdit = true,
+              currentTeacherId = managementUser.id,
+              currentTeacherName = managementUser.name,
+              onSaveEntry = onSaveTimetableEntry,
+              onDeleteEntry = onDeleteTimetableEntry
             )
           }
         }

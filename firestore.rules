@@ -1,109 +1,435 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
+    // ===== Authentication & Role Helpers =====
     function isSignedIn() {
       return request.auth != null;
     }
-    
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    match /users/{userId} {
-      allow read: if isSignedIn();
-      allow write: if isOwner(userId) || isSignedIn();
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
     }
 
+    function hasUserDoc() {
+      return isSignedIn() && exists(userDocPath());
+    }
+
+    function userRole() {
+      return hasUserDoc() ? get(userDocPath()).data.get('role', 'PARENT') : '';
+    }
+
+    function userStatus() {
+      return hasUserDoc() ? get(userDocPath()).data.get('status', 'PENDING') : '';
+    }
+
+    function isApproved() {
+      return hasUserDoc() && userStatus() == 'APPROVED';
+    }
+
+    function isPrincipalOrCorrespondent() {
+      return isApproved() && (userRole() == 'PRINCIPAL' || userRole() == 'CORRESPONDENT');
+    }
+
+    function isManagement() {
+      return isApproved() && userRole() == 'MANAGEMENT';
+    }
+
+    function isTeacher() {
+      return isApproved() && userRole() == 'TEACHER';
+    }
+
+    function isDriver() {
+      return isApproved() && userRole() == 'DRIVER';
+    }
+
+    function isAdminStaff() {
+      return isPrincipalOrCorrespondent() || isManagement();
+    }
+
+    function isAcademicStaff() {
+      return isPrincipalOrCorrespondent() || isManagement() || isTeacher();
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidTimestampOrMissing(data, field) {
+      return !(field in data) || data[field] == null || (data[field] is timestamp && data[field] <= request.time);
+    }
+
+    function isValidNumberInRange(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidRole(role) {
+      return role in ['PARENT', 'TEACHER', 'DRIVER', 'PRINCIPAL', 'MANAGEMENT', 'CORRESPONDENT'];
+    }
+
+    function isValidUserStatus(status) {
+      return status in ['PENDING', 'APPROVED', 'REJECTED'];
+    }
+
+    function isValidAttendanceStatus(status) {
+      return status in ['PRESENT', 'ABSENT', 'LATE', 'ON_LEAVE'];
+    }
+
+    function isValidLeaveStatus(status) {
+      return status in ['PENDING_TEACHER', 'PENDING_PRINCIPAL', 'APPROVED', 'REJECTED'];
+    }
+
+    function isValidNoticeCategory(cat) {
+      return cat in ['CIRCULAR', 'EVENT', 'HOLIDAY', 'EXAM'];
+    }
+
+    function isValidPriority(priority) {
+      return priority in ['NORMAL', 'IMPORTANT', 'URGENT'];
+    }
+
+    function isValidWeekday(day) {
+      return day in ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    }
+
+    function isThreadParticipant(participantUids) {
+      return isSignedIn() && participantUids is list && request.auth.uid in participantUids;
+    }
+
+    // ===== Entity Validators =====
+    function isValidUserDoc(data) {
+      return isNonEmptyString(data.name, 120)
+        && isValidRole(data.role)
+        && isValidUserStatus(data.status)
+        && isOptionalString(data, 'email', 160)
+        && isOptionalString(data, 'phone', 32)
+        && isOptionalString(data, 'dob', 24)
+        && isOptionalString(data, 'admissionNo', 40)
+        && isValidTimestampOrMissing(data, 'createdAt')
+        && isValidTimestampOrMissing(data, 'updatedAt');
+    }
+
+    function isValidStudent(data) {
+      return isNonEmptyString(data.name, 120)
+        && isNonEmptyString(data.grade, 24)
+        && isNonEmptyString(data.section, 16)
+        && isOptionalString(data, 'admissionNo', 40)
+        && isOptionalString(data, 'parentPhone', 32)
+        && isOptionalString(data, 'parentName', 120)
+        && (!('rollNo' in data) || isValidNumberInRange(data.rollNo, 0, 999))
+        && (!('attendanceRate' in data) || isValidNumberInRange(data.attendanceRate, 0, 100));
+    }
+
+    function isValidAttendance(data) {
+      return isNonEmptyString(data.studentId, 128)
+        && isNonEmptyString(data.date, 24)
+        && isValidAttendanceStatus(data.status)
+        && isOptionalString(data, 'studentName', 120)
+        && isOptionalString(data, 'reason', 300);
+    }
+
+    function isValidExamMark(data) {
+      return isNonEmptyString(data.studentId, 128)
+        && isNonEmptyString(data.examName, 120)
+        && (!('subjectMarks' in data) || data.subjectMarks is map)
+        && isValidNumberInRange(data.totalMarks, 0, 5000)
+        && isValidNumberInRange(data.maxMarks, 1, 5000)
+        && isValidNumberInRange(data.percentage, 0, 100);
+    }
+
+    function isValidLeave(data) {
+      return isNonEmptyString(data.studentId, 128)
+        && isNonEmptyString(data.startDate, 24)
+        && isNonEmptyString(data.endDate, 24)
+        && isNonEmptyString(data.reason, 500)
+        && isValidLeaveStatus(data.status)
+        && isOptionalString(data, 'teacherRemarks', 400)
+        && isOptionalString(data, 'principalRemarks', 400);
+    }
+
+    function isValidVanRoute(data) {
+      return isNonEmptyString(data.routeNumber, 40)
+        && isNonEmptyString(data.routeName, 120)
+        && (!('speedKmh' in data) || isValidNumberInRange(data.speedKmh, 0, 180))
+        && (!('currentLat' in data) || isValidNumberInRange(data.currentLat, -90, 90))
+        && (!('currentLng' in data) || isValidNumberInRange(data.currentLng, -180, 180));
+    }
+
+    function isValidBusLocation(data) {
+      return isNonEmptyString(data.routeId, 128)
+        && isValidNumberInRange(data.currentLat, -90, 90)
+        && isValidNumberInRange(data.currentLng, -180, 180)
+        && (!('speedKmh' in data) || isValidNumberInRange(data.speedKmh, 0, 180));
+    }
+
+    function isValidTripEvent(data) {
+      return isNonEmptyString(data.eventType, 60)
+        && isNonEmptyString(data.routeId, 128)
+        && (!('latitude' in data) || isValidNumberInRange(data.latitude, -90, 90))
+        && (!('longitude' in data) || isValidNumberInRange(data.longitude, -180, 180));
+    }
+
+    function isValidNotice(data) {
+      return isNonEmptyString(data.title, 160)
+        && isNonEmptyString(data.content, 4000)
+        && isValidNoticeCategory(data.category);
+    }
+
+    function isValidHomework(data) {
+      return isNonEmptyString(data.title, 160)
+        && isNonEmptyString(data.subject, 80)
+        && isNonEmptyString(data.description, 3000)
+        && (!('priority' in data) || isValidPriority(data.priority));
+    }
+
+    function isValidProgressReport(data) {
+      return isNonEmptyString(data.studentId, 128)
+        && isNonEmptyString(data.examName, 160)
+        && isValidNumberInRange(data.totalMarks, 0, 5000)
+        && isValidNumberInRange(data.maxMarks, 1, 5000)
+        && isValidNumberInRange(data.percentage, 0, 100);
+    }
+
+    function isValidGradeAnnouncement(data) {
+      return isNonEmptyString(data.title, 160)
+        && isNonEmptyString(data.message, 3000)
+        && (!('priority' in data) || isValidPriority(data.priority));
+    }
+
+    function isValidExamSchedule(data) {
+      return isNonEmptyString(data.examTitle, 160)
+        && isNonEmptyString(data.grade, 24)
+        && isNonEmptyString(data.subject, 80)
+        && isNonEmptyString(data.examDate, 32);
+    }
+
+    function isValidTimetableEntry(data) {
+      return isNonEmptyString(data.classSection, 24)
+        && isValidWeekday(data.dayOfWeek)
+        && isValidNumberInRange(data.periodNumber, 1, 12)
+        && isNonEmptyString(data.startTime, 20)
+        && isNonEmptyString(data.endTime, 20)
+        && isNonEmptyString(data.subject, 80)
+        && isValidTimestampOrMissing(data, 'updatedAt');
+    }
+
+    function isValidThread(data) {
+      return data.participantUids is list
+        && data.participantUids.size() >= 2
+        && data.participantUids.size() <= 10
+        && isOptionalString(data, 'subject', 160)
+        && isOptionalString(data, 'lastMessageText', 2000)
+        && isValidTimestampOrMissing(data, 'createdAt')
+        && isValidTimestampOrMissing(data, 'updatedAt');
+    }
+
+    function isValidDirectMessage(data) {
+      return isNonEmptyString(data.threadId, 128)
+        && data.participantUids is list
+        && data.participantUids.size() >= 2
+        && isNonEmptyString(data.senderUid, 128)
+        && isNonEmptyString(data.senderName, 120)
+        && isNonEmptyString(data.text, 2000)
+        && isValidTimestampOrMissing(data, 'createdAt');
+    }
+
+    // ===== Collections =====
+
+    // Users: self-read or institutional staff; self-registration strictly starts as non-privileged PENDING
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdminStaff() || isAcademicStaff();
+      allow create: if isSignedIn() && isValidUserDoc(request.resource.data) && (
+        isPrincipalOrCorrespondent()
+        || (
+          isOwner(userId)
+          && request.resource.data.role in ['PARENT', 'TEACHER', 'DRIVER', 'MANAGEMENT']
+          && request.resource.data.status == 'PENDING'
+        )
+      );
+      allow update: if isSignedIn() && isValidUserDoc(request.resource.data) && (
+        isPrincipalOrCorrespondent()
+        || (
+          isOwner(userId)
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.status == resource.data.status
+          && request.resource.data.get('permissions', []) == resource.data.get('permissions', [])
+          && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null)
+        )
+      );
+      allow delete: if isPrincipalOrCorrespondent() || isOwner(userId);
+    }
+
+    // Students: signed-in users can read; academic/admin staff manage; parent cannot alter marks/attendance flags
     match /students/{studentId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create, update: if isAcademicStaff() && isValidStudent(request.resource.data);
+      allow delete: if isAdminStaff();
     }
 
+    // Attendance: readable by signed-in school users; writable only by Teachers, Principal, Correspondent, Management
     match /attendance/{attendanceId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create, update: if isAcademicStaff() && isValidAttendance(request.resource.data);
+      allow delete: if isAdminStaff();
     }
 
+    // Exam Marks: readable by signed-in users; writable only by Teachers, Principal, Correspondent
     match /exam_marks/{markId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create, update: if (isTeacher() || isPrincipalOrCorrespondent()) && isValidExamMark(request.resource.data);
+      allow delete: if isPrincipalOrCorrespondent();
     }
 
-    match /examMarks/{markId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn();
-    }
-
+    // Leave Applications: parent submits as PENDING_TEACHER; teachers move to PENDING_PRINCIPAL/REJECTED; principal/correspondent finalize
     match /leaves/{leaveId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create: if isSignedIn()
+        && isValidLeave(request.resource.data)
+        && (
+          isAcademicStaff()
+          || (
+            request.resource.data.parentId == request.auth.uid
+            && request.resource.data.status == 'PENDING_TEACHER'
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidLeave(request.resource.data)
+        && request.resource.data.parentId == resource.data.parentId
+        && request.resource.data.studentId == resource.data.studentId
+        && (
+          isPrincipalOrCorrespondent()
+          || (isTeacher() && request.resource.data.status in ['PENDING_PRINCIPAL', 'REJECTED'])
+          || (
+            resource.data.parentId == request.auth.uid
+            && resource.data.status == 'PENDING_TEACHER'
+            && request.resource.data.status == 'PENDING_TEACHER'
+          )
+        );
+      allow delete: if isPrincipalOrCorrespondent()
+        || (resource.data.parentId == request.auth.uid && resource.data.status == 'PENDING_TEACHER');
     }
 
+    // Van Routes & Live GPS Tracking
     match /van_routes/{routeId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
-    }
-
-    match /vanRoutes/{routeId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create, update: if (isDriver() || isAdminStaff()) && isValidVanRoute(request.resource.data);
+      allow delete: if isAdminStaff();
     }
 
     match /bus_locations/{routeId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create, update: if (isDriver() || isAdminStaff()) && isValidBusLocation(request.resource.data);
+      allow delete: if isAdminStaff();
     }
 
     match /trip_events/{eventId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create: if (isDriver() || isAdminStaff()) && isValidTripEvent(request.resource.data);
+      allow update, delete: if isAdminStaff();
     }
 
+    // School Circulars & Notices
     match /notices/{noticeId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create, update: if isAcademicStaff() && isValidNotice(request.resource.data);
+      allow delete: if isAdminStaff();
     }
 
-    match /progress_reports/{reportId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn();
-    }
-
-    match /grade_announcements/{announcementId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn();
-    }
-
-    match /exam_schedules/{scheduleId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn();
-    }
-
-    match /registrationCodes/{codeId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn();
-    }
-
+    // Homework Assignments
     match /homework/{homeworkId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create, update: if isAcademicStaff() && isValidHomework(request.resource.data);
+      allow delete: if isAcademicStaff();
     }
 
-    match /school_backups/{backupId} {
-      allow read, write: if isSignedIn();
+    // Digital Progress Reports
+    match /progress_reports/{reportId} {
+      allow read: if isSignedIn();
+      allow create, update: if (isTeacher() || isPrincipalOrCorrespondent()) && isValidProgressReport(request.resource.data);
+      allow delete: if isPrincipalOrCorrespondent();
     }
 
-    match /device_fcm_tokens/{tokenId} {
-      allow read, write: if isSignedIn();
+    // Grade Announcements
+    match /grade_announcements/{announcementId} {
+      allow read: if isSignedIn();
+      allow create, update: if isAcademicStaff() && isValidGradeAnnouncement(request.resource.data);
+      allow delete: if isAdminStaff();
     }
 
-    match /account_creation_logs/{logId} {
-      allow read, write: if isSignedIn();
+    // Exam Schedules
+    match /exam_schedules/{scheduleId} {
+      allow read: if isSignedIn();
+      allow create, update: if isAcademicStaff() && isValidExamSchedule(request.resource.data);
+      allow delete: if isAdminStaff();
     }
 
+    // Class Timetable & Period Schedule (New Module)
+    match /timetable_entries/{entryId} {
+      allow read: if isSignedIn();
+      allow create, update: if isAcademicStaff() && isValidTimetableEntry(request.resource.data);
+      allow delete: if isAcademicStaff();
+    }
+
+    // Parent-Teacher Direct Messaging Threads (New Module)
+    match /direct_messages/{threadId} {
+      allow read: if isThreadParticipant(resource.data.participantUids) || isPrincipalOrCorrespondent();
+      allow create: if isSignedIn()
+        && isValidThread(request.resource.data)
+        && request.auth.uid in request.resource.data.participantUids;
+      allow update: if isValidThread(request.resource.data)
+        && isThreadParticipant(resource.data.participantUids)
+        && request.resource.data.participantUids == resource.data.participantUids
+        && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null);
+      allow delete: if isPrincipalOrCorrespondent();
+
+      match /messages/{messageId} {
+        allow read: if isThreadParticipant(resource.data.participantUids) || isPrincipalOrCorrespondent();
+        allow create: if isSignedIn()
+          && isValidDirectMessage(request.resource.data)
+          && request.resource.data.threadId == threadId
+          && request.resource.data.senderUid == request.auth.uid
+          && request.auth.uid in request.resource.data.participantUids
+          && request.auth.uid in get(/databases/$(database)/documents/direct_messages/$(threadId)).data.participantUids;
+        allow update: if false;
+        allow delete: if isPrincipalOrCorrespondent();
+      }
+    }
+
+    // Staff Contacts Directory
     match /staff_contacts/{contactId} {
-      allow read, write: if isSignedIn();
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdminStaff();
+    }
+
+    // Account Creation Audit Logs
+    match /account_creation_logs/{logId} {
+      allow read: if isAdminStaff();
+      allow create: if isSignedIn() && isNonEmptyString(request.resource.data.name, 120);
+      allow update, delete: if false;
+    }
+
+    // Institutional Backups
+    match /school_backups/{backupId} {
+      allow read, create, update: if isPrincipalOrCorrespondent();
+      allow delete: if false;
+    }
+
+    // Device FCM Tokens: strictly per-user ownership
+    match /device_fcm_tokens/{tokenId} {
+      allow read: if isOwner(tokenId) || isPrincipalOrCorrespondent();
+      allow create, update, delete: if isOwner(tokenId) || isPrincipalOrCorrespondent();
+    }
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

@@ -29,7 +29,9 @@ import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DirectionsBus
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.LinearProgressIndicator
@@ -237,6 +239,38 @@ fun CorrespondentPortalScreen(
                 GovernanceInfoRow(label = "Campus Location", value = "Tiruppur - 5, Tamil Nadu")
                 Spacer(modifier = Modifier.height(6.dp))
                 GovernanceInfoRow(label = "Affiliation", value = "State Matriculation Board")
+              }
+              Spacer(modifier = Modifier.height(12.dp))
+              val ctx = androidx.compose.ui.platform.LocalContext.current
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PremiumSecondaryButton(
+                  text = "Export PDF",
+                  icon = Icons.Outlined.PictureAsPdf,
+                  onClick = {
+                    val res = com.example.util.SchoolReportExporter.exportAttendancePdf(
+                      context = ctx,
+                      title = "JMHSS Governance Report",
+                      subtitle = "Correspondent Attendance Summary",
+                      records = attendanceRecords
+                    )
+                    com.example.util.SchoolReportExporter.shareExportedFile(ctx, res)
+                  },
+                  modifier = Modifier.weight(1f).testTag("correspondent_export_pdf")
+                )
+                PremiumSecondaryButton(
+                  text = "Export CSV",
+                  icon = Icons.Outlined.Download,
+                  onClick = {
+                    val res = com.example.util.SchoolReportExporter.exportAttendanceCsv(
+                      context = ctx,
+                      title = "JMHSS_Governance",
+                      records = attendanceRecords,
+                      students = students
+                    )
+                    com.example.util.SchoolReportExporter.shareExportedFile(ctx, res)
+                  },
+                  modifier = Modifier.weight(1f).testTag("correspondent_export_csv")
+                )
               }
             }
           }

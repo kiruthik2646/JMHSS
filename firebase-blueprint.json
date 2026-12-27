@@ -7,12 +7,24 @@
         "name": { "type": "string" },
         "email": { "type": "string" },
         "phone": { "type": "string" },
+        "dob": { "type": "string" },
         "admissionNo": { "type": "string" },
-        "role": { "type": "string" },
-        "status": { "type": "string" },
+        "role": { "type": "string", "enum": ["PARENT", "TEACHER", "DRIVER", "PRINCIPAL", "MANAGEMENT", "CORRESPONDENT"] },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
         "linkedStudentIds": { "type": "array" },
         "assignedClasses": { "type": "array" },
         "assignedRouteId": { "type": "string" },
+        "usesSchoolVan": { "type": "boolean" },
+        "vanName": { "type": "string" },
+        "language": { "type": "string" },
+        "classTeacherFor": { "type": "string" },
+        "subjectSpecialization": { "type": "string" },
+        "subjectClasses": { "type": "array" },
+        "isAlsoParent": { "type": "boolean" },
+        "classSubjectsMap": { "type": "map" },
+        "compositeRoleTitle": { "type": "string" },
+        "customRoleTitle": { "type": "string" },
+        "permissions": { "type": "array" },
         "createdAt": { "type": "timestamp" },
         "updatedAt": { "type": "timestamp" }
       }
@@ -27,14 +39,18 @@
         "section": { "type": "string" },
         "dob": { "type": "string" },
         "gender": { "type": "string" },
-        "parentIds": { "type": "array" },
+        "parentPhone": { "type": "string" },
+        "parentName": { "type": "string" },
         "vanRouteId": { "type": "string" },
         "vanStop": { "type": "string" },
-        "createdAt": { "type": "timestamp" },
-        "updatedAt": { "type": "timestamp" }
+        "rollNo": { "type": "number" },
+        "isPresentToday": { "type": "boolean" },
+        "attendanceRate": { "type": "number" },
+        "usesSchoolVan": { "type": "boolean" },
+        "vanName": { "type": "string" }
       }
     },
-    "Attendance": {
+    "AttendanceRecord": {
       "collection": "attendance",
       "fields": {
         "id": { "type": "string" },
@@ -44,14 +60,13 @@
         "section": { "type": "string" },
         "date": { "type": "string" },
         "session": { "type": "string" },
-        "status": { "type": "string" },
+        "status": { "type": "string", "enum": ["PRESENT", "ABSENT", "LATE", "ON_LEAVE"] },
         "reason": { "type": "string" },
-        "markedByTeacherId": { "type": "string" },
-        "createdAt": { "type": "timestamp" }
+        "markedByTeacherId": { "type": "string" }
       }
     },
     "ExamMark": {
-      "collection": "examMarks",
+      "collection": "exam_marks",
       "fields": {
         "id": { "type": "string" },
         "studentId": { "type": "string" },
@@ -63,8 +78,7 @@
         "totalMarks": { "type": "number" },
         "maxMarks": { "type": "number" },
         "percentage": { "type": "number" },
-        "gradeLetter": { "type": "string" },
-        "createdAt": { "type": "timestamp" }
+        "gradeLetter": { "type": "string" }
       }
     },
     "LeaveApplication": {
@@ -76,22 +90,23 @@
         "grade": { "type": "string" },
         "section": { "type": "string" },
         "parentId": { "type": "string" },
+        "parentName": { "type": "string" },
         "startDate": { "type": "string" },
         "endDate": { "type": "string" },
         "reason": { "type": "string" },
-        "status": { "type": "string" },
-        "teacherNotes": { "type": "string" },
-        "principalNotes": { "type": "string" },
-        "createdAt": { "type": "timestamp" },
-        "updatedAt": { "type": "timestamp" }
+        "status": { "type": "string", "enum": ["PENDING_TEACHER", "PENDING_PRINCIPAL", "APPROVED", "REJECTED"] },
+        "teacherRemarks": { "type": "string" },
+        "principalRemarks": { "type": "string" },
+        "appliedDate": { "type": "string" }
       }
     },
     "VanRoute": {
-      "collection": "vanRoutes",
+      "collection": "van_routes",
       "fields": {
         "id": { "type": "string" },
         "routeNumber": { "type": "string" },
         "routeName": { "type": "string" },
+        "busName": { "type": "string" },
         "driverId": { "type": "string" },
         "driverName": { "type": "string" },
         "driverPhone": { "type": "string" },
@@ -100,24 +115,221 @@
         "currentLat": { "type": "number" },
         "currentLng": { "type": "number" },
         "speedKmh": { "type": "number" },
-        "lastUpdated": { "type": "timestamp" },
         "nextStop": { "type": "string" },
         "stops": { "type": "array" },
-        "studentsOnBoard": { "type": "array" }
+        "studentsOnBoard": { "type": "array" },
+        "currentStopIndex": { "type": "number" },
+        "isArrivedAtSchool": { "type": "boolean" },
+        "tripId": { "type": "string" },
+        "headingDegrees": { "type": "number" },
+        "lastUpdated": { "type": "number" }
       }
     },
-    "Notice": {
+    "BusLocation": {
+      "collection": "bus_locations",
+      "fields": {
+        "routeId": { "type": "string" },
+        "routeNumber": { "type": "string" },
+        "routeName": { "type": "string" },
+        "busName": { "type": "string" },
+        "vehicleNumber": { "type": "string" },
+        "currentLat": { "type": "number" },
+        "currentLng": { "type": "number" },
+        "speedKmh": { "type": "number" },
+        "nextStop": { "type": "string" },
+        "currentStopIndex": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "isArrivedAtSchool": { "type": "boolean" },
+        "tripId": { "type": "string" },
+        "lastUpdated": { "type": "number" }
+      }
+    },
+    "TripEvent": {
+      "collection": "trip_events",
+      "fields": {
+        "id": { "type": "string" },
+        "eventType": { "type": "string" },
+        "routeId": { "type": "string" },
+        "routeNumber": { "type": "string" },
+        "vehicleNumber": { "type": "string" },
+        "driverName": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "speedKmh": { "type": "number" },
+        "stopName": { "type": "string" },
+        "stopIndex": { "type": "number" },
+        "timestamp": { "type": "number" },
+        "tripId": { "type": "string" },
+        "syncedAt": { "type": "number" }
+      }
+    },
+    "SchoolNotice": {
       "collection": "notices",
       "fields": {
         "id": { "type": "string" },
         "title": { "type": "string" },
         "content": { "type": "string" },
-        "category": { "type": "string" },
+        "category": { "type": "string", "enum": ["CIRCULAR", "EVENT", "HOLIDAY", "EXAM"] },
         "targetAudience": { "type": "string" },
+        "targetClasses": { "type": "array" },
         "authorName": { "type": "string" },
         "authorRole": { "type": "string" },
         "date": { "type": "string" },
+        "eventDate": { "type": "string" }
+      }
+    },
+    "HomeworkAssignment": {
+      "collection": "homework",
+      "fields": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "targetClasses": { "type": "array" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "assignedDate": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "priority": { "type": "string", "enum": ["NORMAL", "IMPORTANT", "URGENT"] },
+        "aiGeneratedAssistance": { "type": "string" },
+        "timestamp": { "type": "number" }
+      }
+    },
+    "DigitalProgressReport": {
+      "collection": "progress_reports",
+      "fields": {
+        "id": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "grade": { "type": "string" },
+        "section": { "type": "string" },
+        "examName": { "type": "string" },
+        "term": { "type": "string" },
+        "subjectMarks": { "type": "map" },
+        "totalMarks": { "type": "number" },
+        "maxMarks": { "type": "number" },
+        "percentage": { "type": "number" },
+        "gradeLetter": { "type": "string" },
+        "qualitativeFeedback": { "type": "string" },
+        "academicStrengths": { "type": "string" },
+        "areasForImprovement": { "type": "string" },
+        "teacherConductRemarks": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "principalSignature": { "type": "boolean" },
+        "reportDate": { "type": "string" },
+        "isPublished": { "type": "boolean" }
+      }
+    },
+    "GradeAnnouncement": {
+      "collection": "grade_announcements",
+      "fields": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "senderId": { "type": "string" },
+        "targetGrade": { "type": "string" },
+        "targetSection": { "type": "string" },
+        "priority": { "type": "string", "enum": ["NORMAL", "IMPORTANT", "URGENT"] },
+        "dateStr": { "type": "string" },
+        "timestamp": { "type": "number" }
+      }
+    },
+    "ExamScheduleItem": {
+      "collection": "exam_schedules",
+      "fields": {
+        "id": { "type": "string" },
+        "examTitle": { "type": "string" },
+        "grade": { "type": "string" },
+        "subject": { "type": "string" },
+        "examDate": { "type": "string" },
+        "dayName": { "type": "string" },
+        "sessionTime": { "type": "string" },
+        "syllabusScope": { "type": "string" },
+        "roomNumber": { "type": "string" },
+        "maxMarks": { "type": "number" },
+        "instructions": { "type": "string" }
+      }
+    },
+    "TimetableEntry": {
+      "collection": "timetable_entries",
+      "fields": {
+        "id": { "type": "string" },
+        "classSection": { "type": "string" },
+        "dayOfWeek": { "type": "string", "enum": ["MON", "TUE", "WED", "THU", "FRI", "SAT"] },
+        "periodNumber": { "type": "number" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "subject": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "roomNumber": { "type": "string" },
+        "isBreak": { "type": "boolean" },
+        "updatedAt": { "type": "timestamp" }
+      }
+    },
+    "DirectMessageThread": {
+      "collection": "direct_messages",
+      "fields": {
+        "id": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "participantNames": { "type": "map" },
+        "participantRoles": { "type": "map" },
+        "studentName": { "type": "string" },
+        "classSection": { "type": "string" },
+        "subject": { "type": "string" },
+        "lastMessageText": { "type": "string" },
+        "lastMessageSenderUid": { "type": "string" },
+        "lastMessageTime": { "type": "number" },
+        "unreadByUids": { "type": "array" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      }
+    },
+    "DirectMessage": {
+      "collection": "direct_messages/{threadId}/messages",
+      "fields": {
+        "id": { "type": "string" },
+        "threadId": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "text": { "type": "string" },
+        "sentAtMillis": { "type": "number" },
         "createdAt": { "type": "timestamp" }
+      }
+    },
+    "StaffContact": {
+      "collection": "staff_contacts",
+      "fields": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "designation": { "type": "string" },
+        "role": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "assignedClass": { "type": "string" },
+        "subjects": { "type": "string" },
+        "availableTime": { "type": "string" },
+        "isPrimaryClassTeacher": { "type": "boolean" }
+      }
+    },
+    "AccountCreationLog": {
+      "collection": "account_creation_logs",
+      "fields": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "number" },
+        "formattedDate": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string" },
+        "admissionNo": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string" }
       }
     },
     "SchoolBackup": {
@@ -141,33 +353,6 @@
         "token": { "type": "string" },
         "updatedAt": { "type": "number" },
         "platform": { "type": "string" }
-      }
-    },
-    "AccountCreationLog": {
-      "collection": "account_creation_logs",
-      "fields": {
-        "id": { "type": "string" },
-        "timestamp": { "type": "number" },
-        "formattedDate": { "type": "string" },
-        "name": { "type": "string" },
-        "phone": { "type": "string" },
-        "email": { "type": "string" },
-        "role": { "type": "string" },
-        "admissionNo": { "type": "string" },
-        "details": { "type": "string" },
-        "status": { "type": "string" }
-      }
-    },
-    "StaffContact": {
-      "collection": "staff_contacts",
-      "fields": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "designation": { "type": "string" },
-        "phone": { "type": "string" },
-        "email": { "type": "string" },
-        "assignedClass": { "type": "string" },
-        "subjects": { "type": "string" }
       }
     }
   }

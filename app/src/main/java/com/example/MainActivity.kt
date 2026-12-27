@@ -213,6 +213,9 @@ fun JmhssApp(
   val examSchedules by viewModel.examSchedules.collectAsStateWithLifecycle()
   val gradeAnnouncements by viewModel.gradeAnnouncements.collectAsStateWithLifecycle()
   val staffContacts by viewModel.staffContacts.collectAsStateWithLifecycle()
+  val timetableEntries by viewModel.timetableEntries.collectAsStateWithLifecycle()
+  val messageThreads by viewModel.messageThreads.collectAsStateWithLifecycle()
+  val messagesByThread by viewModel.messagesByThread.collectAsStateWithLifecycle()
   val currentLanguage by viewModel.currentLanguage.collectAsStateWithLifecycle()
   val isOfflineMode by viewModel.isOfflineMode.collectAsStateWithLifecycle()
   val cachedTripEvents by viewModel.cachedTripEvents.collectAsStateWithLifecycle()
@@ -366,7 +369,14 @@ fun JmhssApp(
         onOpenNotifications = { showNotificationsSheet = true },
         onOpenSettings = { showSettingsScreen = true },
         onSignOut = {
-          viewModel.signOut()
+          coroutineScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+              try {
+                com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+              } catch (_: Exception) {}
+              viewModel.signOut()
+            }
+          }
           Toast.makeText(context, "Signed out successfully", Toast.LENGTH_SHORT).show()
         }
       )
@@ -617,7 +627,16 @@ fun JmhssApp(
                 onUpdateStudentTransport = { studentId, usesVan, vanName, vanStop ->
                   viewModel.updateStudentTransport(studentId, usesVan, vanName, vanStop)
                   Toast.makeText(context, "Bus transport details updated!", Toast.LENGTH_SHORT).show()
-                }
+                },
+                currentUser = activeUser,
+                timetableEntries = timetableEntries,
+                messageThreads = messageThreads,
+                messagesByThread = messagesByThread,
+                onStartDirectMessageThread = { otherUid, otherName, otherRole, subject, studentName, classSection, initialMsg ->
+                  viewModel.startDirectMessageThread(otherUid, otherName, otherRole, subject, studentName, classSection, initialMsg)
+                },
+                onSendDirectMessage = { threadId, text -> viewModel.sendDirectMessage(threadId, text) },
+                onMarkThreadRead = { threadId -> viewModel.markThreadRead(threadId) }
               )
             } else {
               // Enforce strict role-based access: only the authenticated role can view its dedicated portal!
@@ -660,7 +679,16 @@ fun JmhssApp(
               onUpdateStudentTransport = { studentId, usesVan, vanName, vanStop ->
                 viewModel.updateStudentTransport(studentId, usesVan, vanName, vanStop)
                 Toast.makeText(context, "Bus transport details updated!", Toast.LENGTH_SHORT).show()
-              }
+              },
+              currentUser = activeUser,
+              timetableEntries = timetableEntries,
+              messageThreads = messageThreads,
+              messagesByThread = messagesByThread,
+              onStartDirectMessageThread = { otherUid, otherName, otherRole, subject, studentName, classSection, initialMsg ->
+                viewModel.startDirectMessageThread(otherUid, otherName, otherRole, subject, studentName, classSection, initialMsg)
+              },
+              onSendDirectMessage = { threadId, text -> viewModel.sendDirectMessage(threadId, text) },
+              onMarkThreadRead = { threadId -> viewModel.markThreadRead(threadId) }
             )
           }
 
@@ -737,7 +765,18 @@ fun JmhssApp(
               },
               onUpdateTeacherAssignments = { isCt, ctClass, subjClasses, subjMap ->
                 viewModel.updateTeacherAssignments(activeUser.id, isCt, ctClass, subjClasses, subjMap)
-              }
+              },
+              timetableEntries = timetableEntries,
+              allUsers = allUsers,
+              messageThreads = messageThreads,
+              messagesByThread = messagesByThread,
+              onSaveTimetableEntry = { viewModel.saveTimetableEntry(it) },
+              onDeleteTimetableEntry = { viewModel.deleteTimetableEntry(it) },
+              onStartDirectMessageThread = { otherUid, otherName, otherRole, subject, studentName, classSection, initialMsg ->
+                viewModel.startDirectMessageThread(otherUid, otherName, otherRole, subject, studentName, classSection, initialMsg)
+              },
+              onSendDirectMessage = { threadId, text -> viewModel.sendDirectMessage(threadId, text) },
+              onMarkThreadRead = { threadId -> viewModel.markThreadRead(threadId) }
             )
           }
 
@@ -899,7 +938,10 @@ fun JmhssApp(
               },
               onAiDraftRequest = { prompt, onComplete ->
                 viewModel.draftCircularWithAi(prompt, "School Community", "Official Update", onComplete)
-              }
+              },
+              timetableEntries = timetableEntries,
+              onSaveTimetableEntry = { viewModel.saveTimetableEntry(it) },
+              onDeleteTimetableEntry = { viewModel.deleteTimetableEntry(it) }
             )
           }
 
@@ -941,7 +983,10 @@ fun JmhssApp(
               onDispatchVanDelay = { routeId, delayMessage ->
                 viewModel.dispatchVanDelayNotification(routeId, delayMessage)
                 Toast.makeText(context, "Transport delay push alert dispatched to route passengers!", Toast.LENGTH_SHORT).show()
-              }
+              },
+              timetableEntries = timetableEntries,
+              onSaveTimetableEntry = { viewModel.saveTimetableEntry(it) },
+              onDeleteTimetableEntry = { viewModel.deleteTimetableEntry(it) }
             )
           }
 

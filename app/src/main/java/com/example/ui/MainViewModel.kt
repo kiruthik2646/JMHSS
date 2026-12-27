@@ -53,6 +53,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   val examSchedules: StateFlow<List<com.example.data.model.ExamScheduleItem>> = repository.examSchedules
   val gradeAnnouncements: StateFlow<List<com.example.data.model.GradeAnnouncement>> = repository.gradeAnnouncements
   val staffContacts: StateFlow<List<com.example.data.model.StaffContact>> = repository.staffContacts
+  val timetableEntries: StateFlow<List<com.example.data.model.TimetableEntry>> = repository.timetableEntries
+  val messageThreads: StateFlow<List<com.example.data.model.DirectMessageThread>> = repository.messageThreads
+  val messagesByThread: StateFlow<Map<String, List<com.example.data.model.DirectMessage>>> = repository.messagesByThread
   val notifications: StateFlow<List<String>> = repository.notifications
   val accountCreationLogs: StateFlow<List<com.example.data.model.AccountCreationLog>> = repository.accountCreationLogs
   val teacherAttendance: StateFlow<Map<String, Boolean>> = repository.teacherAttendance
@@ -490,5 +493,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       val res = geminiService.generateLeaveLetter(student.name, student.classSection, reason, startDate, endDate)
       res.onSuccess { onResult(it) }
     }
+  }
+
+  fun saveTimetableEntry(entry: com.example.data.model.TimetableEntry) {
+    repository.addOrUpdateTimetableEntry(entry)
+  }
+
+  fun deleteTimetableEntry(entryId: String) {
+    repository.deleteTimetableEntry(entryId)
+  }
+
+  fun startDirectMessageThread(
+    otherUid: String,
+    otherName: String,
+    otherRole: String,
+    subject: String,
+    studentName: String,
+    classSection: String,
+    initialMessage: String
+  ): com.example.data.model.DirectMessageThread? {
+    return repository.startOrGetMessageThread(
+      otherUid = otherUid,
+      otherName = otherName,
+      otherRole = otherRole,
+      subject = subject,
+      studentName = studentName,
+      classSection = classSection,
+      initialMessage = initialMessage
+    )
+  }
+
+  fun sendDirectMessage(threadId: String, text: String) {
+    repository.sendDirectMessage(threadId, text)
+  }
+
+  fun markThreadRead(threadId: String) {
+    repository.markThreadRead(threadId)
   }
 }

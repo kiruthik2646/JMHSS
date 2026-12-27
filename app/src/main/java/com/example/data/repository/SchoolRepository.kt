@@ -168,6 +168,19 @@ class SchoolRepository(
   private val _staffContacts = MutableStateFlow<List<com.example.data.model.StaffContact>>(emptyList())
   val staffContacts: StateFlow<List<com.example.data.model.StaffContact>> = _staffContacts.asStateFlow()
 
+  // Class Timetable & Period Schedule
+  private val _timetableEntries = MutableStateFlow<List<com.example.data.model.TimetableEntry>>(emptyList())
+  val timetableEntries: StateFlow<List<com.example.data.model.TimetableEntry>> = _timetableEntries.asStateFlow()
+
+  // Parent-Teacher Direct Messaging
+  private val _messageThreads = MutableStateFlow<List<com.example.data.model.DirectMessageThread>>(emptyList())
+  val messageThreads: StateFlow<List<com.example.data.model.DirectMessageThread>> = _messageThreads.asStateFlow()
+
+  private val _messagesByThread = MutableStateFlow<Map<String, List<com.example.data.model.DirectMessage>>>(emptyMap())
+  val messagesByThread: StateFlow<Map<String, List<com.example.data.model.DirectMessage>>> = _messagesByThread.asStateFlow()
+
+  private val attachedMessageListeners = mutableSetOf<String>()
+
   // Alerts & Notifications list (for toast / in-app notification center)
   private val _notifications = MutableStateFlow<List<String>>(
     listOf("Welcome to Jayanthi Matriculation Higher Secondary School (Tirupur - 5).")
@@ -2059,9 +2072,199 @@ class SchoolRepository(
           }
         }
       }
+
+      // 13. Class Timetable & Period Schedule real-time cloud listener
+      db.collection("timetable_entries").addSnapshotListener { snapshots, error ->
+        if (error == null && snapshots != null) {
+          val remoteEntries = snapshots.documents.mapNotNull { doc ->
+            try { doc.toObject(com.example.data.model.TimetableEntry::class.java)?.copy(id = doc.id) } catch (_: Exception) { null }
+          }
+          if (remoteEntries.isNotEmpty()) {
+            val remoteIds = remoteEntries.map { it.id }.toSet()
+            _timetableEntries.value = (remoteEntries + _timetableEntries.value.filter { it.id !in remoteIds })
+              .sortedWith(compareBy({ it.classSection }, { it.dayOfWeek }, { it.periodNumber }))
+          }
+        }
+      }
+
+      // 14. Direct Messaging threads (strictly scoped to signed-in participant UID)
+      val authUid = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid } catch (_: Exception) { null }
+      if (!authUid.isNullOrBlank()) {
+        db.collection("direct_messages")
+          .whereArrayContains("participantUids", authUid)
+          .addSnapshotListener { snapshots, error ->
+            if (error == null && snapshots != null) {
+              val remoteThreads = snapshots.documents.mapNotNull { doc ->
+                try { doc.toObject(com.example.data.model.DirectMessageThread::class.java)?.copy(id = doc.id) } catch (_: Exception) { null }
+              }
+              if (remoteThreads.isNotEmpty()) {
+                val remoteIds = remoteThreads.map { it.id }.toSet()
+                _messageThreads.value = (remoteThreads + _messageThreads.value.filter { it.id !in remoteIds })
+                  .sortedByDescending { it.lastMessageTime }
+                remoteThreads.forEach { attachThreadMessagesListener(it.id) }
+              }
+            }
+          }
+      }
     } catch (e: Exception) {
       Log.w("SchoolRepository", "Error setting up Firestore real-time sync: ${e.message}")
     }
+  }
+
+  private fun attachThreadMessagesListener(threadId: String) {
+    val db = firestoreDb ?: return
+    if (threadId.isBlank() || !attachedMessageListeners.add(threadId)) return
+    try {
+      db.collection("direct_messages").document(threadId).collection("messages")
+        .addSnapshotListener { snapshots, error ->
+          if (error == null && snapshots != null) {
+            val remoteMsgs = snapshots.documents.mapNotNull { doc ->
+              try { doc.toObject(com.example.data.model.DirectMessage::class.java)?.copy(id = doc.id) } catch (_: Exception) { null }
+            }.sortedBy { it.sentAtMillis }
+            if (remoteMsgs.isNotEmpty()) {
+              val currentMap = _messagesByThread.value.toMutableMap()
+              val existing = currentMap[threadId].orEmpty()
+              val remoteIds = remoteMsgs.map { it.id }.toSet()
+              currentMap[threadId] = (remoteMsgs + existing.filter { it.id !in remoteIds }).sortedBy { it.sentAtMillis }
+              _messagesByThread.value = currentMap
+            }
+          }
+        }
+    } catch (e: Exception) {
+      Log.w("SchoolRepository", "Error attaching messages listener for $threadId: ${e.message}")
+    }
+  }
+
+  fun addOrUpdateTimetableEntry(entry: com.example.data.model.TimetableEntry): com.example.data.model.TimetableEntry {
+    val resolvedId = entry.id.ifBlank { "tt-${UUID.randomUUID().toString().take(8)}" }
+    val saved = entry.copy(id = resolvedId)
+    _timetableEntries.value = (_timetableEntries.value.filterNot { it.id == resolvedId } + saved)
+      .sortedWith(compareBy({ it.classSection }, { it.dayOfWeek }, { it.periodNumber }))
+    try {
+      firestoreDb?.collection("timetable_entries")?.document(resolvedId)?.set(saved)
+    } catch (e: Exception) {
+      Log.w("SchoolRepository", "Failed saving timetable entry: ${e.message}")
+    }
+    addNotification("Timetable updated: Class ${saved.classSection} • ${saved.dayOfWeek} P${saved.periodNumber} (${saved.subject})")
+    saveLocalState()
+    return saved
+  }
+
+  fun deleteTimetableEntry(entryId: String) {
+    _timetableEntries.value = _timetableEntries.value.filterNot { it.id == entryId }
+    try {
+      firestoreDb?.collection("timetable_entries")?.document(entryId)?.delete()
+    } catch (e: Exception) {
+      Log.w("SchoolRepository", "Failed deleting timetable entry: ${e.message}")
+    }
+    addNotification("Removed timetable period entry.")
+    saveLocalState()
+  }
+
+  fun startOrGetMessageThread(
+    otherUid: String,
+    otherName: String,
+    otherRole: String,
+    subject: String,
+    studentName: String,
+    classSection: String,
+    initialMessage: String
+  ): com.example.data.model.DirectMessageThread? {
+    val me = _currentUser.value ?: return null
+    val existing = _messageThreads.value.firstOrNull { thread ->
+      thread.participantUids.contains(me.id) &&
+        thread.participantUids.contains(otherUid) &&
+        (subject.isBlank() || thread.subject.equals(subject, ignoreCase = true))
+    }
+    if (existing != null) {
+      if (initialMessage.isNotBlank()) sendDirectMessage(existing.id, initialMessage)
+      return existing
+    }
+
+    val now = System.currentTimeMillis()
+    val threadId = "dm-${UUID.randomUUID().toString().take(10)}"
+    val participants = listOf(me.id, otherUid).distinct()
+    val thread = com.example.data.model.DirectMessageThread(
+      id = threadId,
+      participantUids = participants,
+      participantNames = mapOf(me.id to me.name, otherUid to otherName),
+      participantRoles = mapOf(me.id to me.role, otherUid to otherRole),
+      studentName = studentName,
+      classSection = classSection,
+      subject = subject.ifBlank { "School Inquiry" },
+      lastMessageText = initialMessage.trim(),
+      lastMessageSenderUid = me.id,
+      lastMessageTime = now,
+      unreadByUids = listOf(otherUid)
+    )
+    _messageThreads.value = listOf(thread) + _messageThreads.value
+    try {
+      firestoreDb?.collection("direct_messages")?.document(threadId)?.set(thread)
+    } catch (e: Exception) {
+      Log.w("SchoolRepository", "Failed creating message thread: ${e.message}")
+    }
+    attachThreadMessagesListener(threadId)
+    if (initialMessage.isNotBlank()) {
+      sendDirectMessage(threadId, initialMessage)
+    } else {
+      saveLocalState()
+    }
+    return thread
+  }
+
+  fun sendDirectMessage(threadId: String, text: String) {
+    val me = _currentUser.value ?: return
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return
+    val thread = _messageThreads.value.firstOrNull { it.id == threadId } ?: return
+    val now = System.currentTimeMillis()
+    val msgId = "msg-${UUID.randomUUID().toString().take(10)}"
+    val msg = com.example.data.model.DirectMessage(
+      id = msgId,
+      threadId = threadId,
+      participantUids = thread.participantUids,
+      senderUid = me.id,
+      senderName = me.name,
+      senderRole = me.role,
+      text = trimmed,
+      sentAtMillis = now
+    )
+
+    val map = _messagesByThread.value.toMutableMap()
+    map[threadId] = (map[threadId].orEmpty() + msg).sortedBy { it.sentAtMillis }
+    _messagesByThread.value = map
+
+    val otherUids = thread.participantUids.filter { it != me.id }
+    val updatedThread = thread.copy(
+      lastMessageText = trimmed,
+      lastMessageSenderUid = me.id,
+      lastMessageTime = now,
+      unreadByUids = otherUids
+    )
+    _messageThreads.value = _messageThreads.value
+      .map { if (it.id == threadId) updatedThread else it }
+      .sortedByDescending { it.lastMessageTime }
+
+    try {
+      val threadDoc = firestoreDb?.collection("direct_messages")?.document(threadId)
+      threadDoc?.collection("messages")?.document(msgId)?.set(msg)
+      threadDoc?.set(updatedThread)
+    } catch (e: Exception) {
+      Log.w("SchoolRepository", "Failed sending direct message: ${e.message}")
+    }
+    saveLocalState()
+  }
+
+  fun markThreadRead(threadId: String) {
+    val me = _currentUser.value ?: return
+    val thread = _messageThreads.value.firstOrNull { it.id == threadId } ?: return
+    if (!thread.unreadByUids.contains(me.id)) return
+    val updated = thread.copy(unreadByUids = thread.unreadByUids.filterNot { it == me.id })
+    _messageThreads.value = _messageThreads.value.map { if (it.id == threadId) updated else it }
+    try {
+      firestoreDb?.collection("direct_messages")?.document(threadId)?.set(updated)
+    } catch (_: Exception) {}
+    saveLocalState()
   }
 
   // --- Firestore Birthday Trigger & Background Dispatch ---
@@ -2359,6 +2562,47 @@ class SchoolRepository(
     val teacherAttObj = JSONObject()
     _teacherAttendance.value.forEach { (k, v) -> teacherAttObj.put(k, v) }
     root.put("teacherAttendance", teacherAttObj)
+
+    val timetableArr = JSONArray()
+    _timetableEntries.value.forEach { t ->
+      timetableArr.put(JSONObject().apply {
+        put("id", t.id); put("classSection", t.classSection); put("dayOfWeek", t.dayOfWeek)
+        put("periodNumber", t.periodNumber); put("startTime", t.startTime); put("endTime", t.endTime)
+        put("subject", t.subject); put("teacherName", t.teacherName); put("teacherId", t.teacherId)
+        put("roomNumber", t.roomNumber); put("isBreak", t.isBreak)
+      })
+    }
+    root.put("timetableEntries", timetableArr)
+
+    val threadsArr = JSONArray()
+    _messageThreads.value.forEach { th ->
+      threadsArr.put(JSONObject().apply {
+        put("id", th.id)
+        put("participantUids", JSONArray(th.participantUids))
+        put("participantNames", JSONObject(th.participantNames))
+        put("participantRoles", JSONObject(th.participantRoles))
+        put("studentName", th.studentName); put("classSection", th.classSection)
+        put("subject", th.subject); put("lastMessageText", th.lastMessageText)
+        put("lastMessageSenderUid", th.lastMessageSenderUid); put("lastMessageTime", th.lastMessageTime)
+        put("unreadByUids", JSONArray(th.unreadByUids))
+      })
+    }
+    root.put("messageThreads", threadsArr)
+
+    val msgsObj = JSONObject()
+    _messagesByThread.value.forEach { (threadId, list) ->
+      val mArr = JSONArray()
+      list.forEach { m ->
+        mArr.put(JSONObject().apply {
+          put("id", m.id); put("threadId", m.threadId)
+          put("participantUids", JSONArray(m.participantUids))
+          put("senderUid", m.senderUid); put("senderName", m.senderName); put("senderRole", m.senderRole)
+          put("text", m.text); put("sentAtMillis", m.sentAtMillis)
+        })
+      }
+      msgsObj.put(threadId, mArr)
+    }
+    root.put("messagesByThread", msgsObj)
 
     return root
   }
@@ -2677,6 +2921,74 @@ class SchoolRepository(
       val tAttObj = root.optJSONObject("teacherAttendance")
       tAttObj?.keys()?.forEach { k -> tAttMap[k] = tAttObj.optBoolean(k, true) }
       _teacherAttendance.value = tAttMap
+
+      val ttArr = root.optJSONArray("timetableEntries") ?: JSONArray()
+      val ttList = mutableListOf<com.example.data.model.TimetableEntry>()
+      for (i in 0 until ttArr.length()) {
+        val o = ttArr.optJSONObject(i) ?: continue
+        ttList.add(
+          com.example.data.model.TimetableEntry(
+            id = o.optString("id"),
+            classSection = o.optString("classSection", "10-A"),
+            dayOfWeek = o.optString("dayOfWeek", "MON"),
+            periodNumber = o.optInt("periodNumber", 1),
+            startTime = o.optString("startTime", "09:00 AM"),
+            endTime = o.optString("endTime", "09:45 AM"),
+            subject = o.optString("subject"),
+            teacherName = o.optString("teacherName"),
+            teacherId = o.optString("teacherId"),
+            roomNumber = o.optString("roomNumber"),
+            isBreak = o.optBoolean("isBreak", false)
+          )
+        )
+      }
+      _timetableEntries.value = ttList
+
+      val thArr = root.optJSONArray("messageThreads") ?: JSONArray()
+      val thList = mutableListOf<com.example.data.model.DirectMessageThread>()
+      for (i in 0 until thArr.length()) {
+        val o = thArr.optJSONObject(i) ?: continue
+        thList.add(
+          com.example.data.model.DirectMessageThread(
+            id = o.optString("id"),
+            participantUids = o.optJSONArray("participantUids").toStringList(),
+            participantNames = o.optJSONObject("participantNames").toStringMap(),
+            participantRoles = o.optJSONObject("participantRoles").toStringMap(),
+            studentName = o.optString("studentName"),
+            classSection = o.optString("classSection"),
+            subject = o.optString("subject"),
+            lastMessageText = o.optString("lastMessageText"),
+            lastMessageSenderUid = o.optString("lastMessageSenderUid"),
+            lastMessageTime = o.optLong("lastMessageTime", System.currentTimeMillis()),
+            unreadByUids = o.optJSONArray("unreadByUids").toStringList()
+          )
+        )
+      }
+      _messageThreads.value = thList
+
+      val msgsRoot = root.optJSONObject("messagesByThread")
+      val restoredMsgs = linkedMapOf<String, List<com.example.data.model.DirectMessage>>()
+      msgsRoot?.keys()?.forEach { threadId ->
+        val mArr = msgsRoot.optJSONArray(threadId) ?: JSONArray()
+        val mList = mutableListOf<com.example.data.model.DirectMessage>()
+        for (i in 0 until mArr.length()) {
+          val o = mArr.optJSONObject(i) ?: continue
+          mList.add(
+            com.example.data.model.DirectMessage(
+              id = o.optString("id"),
+              threadId = o.optString("threadId", threadId),
+              participantUids = o.optJSONArray("participantUids").toStringList(),
+              senderUid = o.optString("senderUid"),
+              senderName = o.optString("senderName"),
+              senderRole = o.optString("senderRole"),
+              text = o.optString("text"),
+              sentAtMillis = o.optLong("sentAtMillis", System.currentTimeMillis())
+            )
+          )
+        }
+        restoredMsgs[threadId] = mList.sortedBy { it.sentAtMillis }
+      }
+      _messagesByThread.value = restoredMsgs
 
       val curUserId = root.optString("currentUserId", "")
       if (curUserId.isNotBlank()) {
@@ -3013,6 +3325,63 @@ class SchoolRepository(
     _homework.value = demoHomework
     _progressReports.value = demoReports
     _examSchedules.value = demoExams
+
+    val demoTimetable = listOf(
+      com.example.data.model.TimetableEntry("demo-tt-1", "10-A", "MON", 1, "09:00 AM", "09:45 AM", "Mathematics", "Prof. K. Sundararajan", "demo-teacher-1", "Room 201"),
+      com.example.data.model.TimetableEntry("demo-tt-2", "10-A", "MON", 2, "09:45 AM", "10:30 AM", "Physics & Lab", "Prof. K. Sundararajan", "demo-teacher-1", "Science Lab"),
+      com.example.data.model.TimetableEntry("demo-tt-3", "10-A", "MON", 3, "10:30 AM", "10:45 AM", "Morning Break", isBreak = true),
+      com.example.data.model.TimetableEntry("demo-tt-4", "10-A", "MON", 4, "10:45 AM", "11:30 AM", "English Literature", "Mrs. R. Meenakshi", "demo-teacher-2", "Room 201"),
+      com.example.data.model.TimetableEntry("demo-tt-5", "10-A", "TUE", 1, "09:00 AM", "09:45 AM", "Tamil", "Mrs. R. Meenakshi", "demo-teacher-2", "Room 201"),
+      com.example.data.model.TimetableEntry("demo-tt-6", "10-A", "TUE", 2, "09:45 AM", "10:30 AM", "Mathematics", "Prof. K. Sundararajan", "demo-teacher-1", "Room 201"),
+      com.example.data.model.TimetableEntry("demo-tt-7", "10-A", "WED", 1, "09:00 AM", "09:45 AM", "Science", "Prof. K. Sundararajan", "demo-teacher-1", "Room 201"),
+      com.example.data.model.TimetableEntry("demo-tt-8", "10-A", "THU", 1, "09:00 AM", "09:45 AM", "Social Science", "Mrs. R. Meenakshi", "demo-teacher-2", "Room 201"),
+      com.example.data.model.TimetableEntry("demo-tt-9", "10-A", "FRI", 1, "09:00 AM", "09:45 AM", "Mathematics", "Prof. K. Sundararajan", "demo-teacher-1", "Room 201"),
+      com.example.data.model.TimetableEntry("demo-tt-10", "10-A", "SAT", 1, "09:00 AM", "10:00 AM", "Weekly Unit Review", "Prof. K. Sundararajan", "demo-teacher-1", "Room 201"),
+      com.example.data.model.TimetableEntry("demo-tt-11", "8-A", "MON", 1, "09:00 AM", "09:45 AM", "English", "Mrs. R. Meenakshi", "demo-teacher-2", "Room 104"),
+      com.example.data.model.TimetableEntry("demo-tt-12", "8-A", "MON", 2, "09:45 AM", "10:30 AM", "Mathematics", "Prof. K. Sundararajan", "demo-teacher-1", "Room 104")
+    )
+    _timetableEntries.value = demoTimetable
+
+    val nowDemo = System.currentTimeMillis()
+    val demoThread = com.example.data.model.DirectMessageThread(
+      id = "demo-dm-1",
+      participantUids = listOf("demo-parent-1", "demo-teacher-1"),
+      participantNames = mapOf("demo-parent-1" to "Mr. Ramesh K.", "demo-teacher-1" to "Prof. K. Sundararajan"),
+      participantRoles = mapOf("demo-parent-1" to "PARENT", "demo-teacher-1" to "TEACHER"),
+      studentName = "Kavin R.",
+      classSection = "10-A",
+      subject = "Trigonometry Practice",
+      lastMessageText = "Kavin solved all 12 practice problems accurately today!",
+      lastMessageSenderUid = "demo-teacher-1",
+      lastMessageTime = nowDemo - 120_000L,
+      unreadByUids = listOf("demo-parent-1")
+    )
+    _messageThreads.value = listOf(demoThread)
+    _messagesByThread.value = mapOf(
+      "demo-dm-1" to listOf(
+        com.example.data.model.DirectMessage(
+          id = "demo-msg-1",
+          threadId = "demo-dm-1",
+          participantUids = demoThread.participantUids,
+          senderUid = "demo-parent-1",
+          senderName = "Mr. Ramesh K.",
+          senderRole = "PARENT",
+          text = "Good afternoon Sir, could you confirm which worksheet Kavin should revise tonight?",
+          sentAtMillis = nowDemo - 600_000L
+        ),
+        com.example.data.model.DirectMessage(
+          id = "demo-msg-2",
+          threadId = "demo-dm-1",
+          participantUids = demoThread.participantUids,
+          senderUid = "demo-teacher-1",
+          senderName = "Prof. K. Sundararajan",
+          senderRole = "TEACHER",
+          text = "Kavin solved all 12 practice problems accurately today! Please revise Exercise 6.2 Q1–Q5.",
+          sentAtMillis = nowDemo - 120_000L
+        )
+      )
+    )
+
     _teacherAttendance.value = mapOf("demo-teacher-1" to true, "demo-teacher-2" to true)
     _notifications.value = listOf(
       "✨ Demo Sandbox Ready: Tiruppur JMHSS sample classes, live buses (Van 1, Van 2), and multi-role portals loaded."

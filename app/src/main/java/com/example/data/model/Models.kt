@@ -638,3 +638,88 @@ data class AccountCreationLog(
   val details: String = "",
   val status: String = "PENDING"
 )
+
+enum class TimetableDay(val shortCode: String, val displayName: String) {
+  MON("MON", "Monday"),
+  TUE("TUE", "Tuesday"),
+  WED("WED", "Wednesday"),
+  THU("THU", "Thursday"),
+  FRI("FRI", "Friday"),
+  SAT("SAT", "Saturday");
+
+  companion object {
+    fun fromCalendarDay(calendarDay: Int): TimetableDay = when (calendarDay) {
+      java.util.Calendar.TUESDAY -> TUE
+      java.util.Calendar.WEDNESDAY -> WED
+      java.util.Calendar.THURSDAY -> THU
+      java.util.Calendar.FRIDAY -> FRI
+      java.util.Calendar.SATURDAY -> SAT
+      else -> MON
+    }
+
+    fun fromCode(code: String): TimetableDay =
+      entries.firstOrNull { it.shortCode.equals(code, ignoreCase = true) } ?: MON
+  }
+}
+
+@IgnoreExtraProperties
+data class TimetableEntry(
+  @DocumentId val id: String = "",
+  val classSection: String = "10-A",
+  val dayOfWeek: String = TimetableDay.MON.shortCode,
+  val periodNumber: Int = 1,
+  val startTime: String = "09:00 AM",
+  val endTime: String = "09:45 AM",
+  val subject: String = "",
+  val teacherName: String = "",
+  val teacherId: String = "",
+  val roomNumber: String = "",
+  val isBreak: Boolean = false,
+  @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+  val dayEnum: TimetableDay
+    get() = TimetableDay.fromCode(dayOfWeek)
+}
+
+@IgnoreExtraProperties
+data class DirectMessageThread(
+  @DocumentId val id: String = "",
+  val participantUids: List<String> = emptyList(),
+  val participantNames: Map<String, String> = emptyMap(),
+  val participantRoles: Map<String, String> = emptyMap(),
+  val studentName: String = "",
+  val classSection: String = "",
+  val subject: String = "",
+  val lastMessageText: String = "",
+  val lastMessageSenderUid: String = "",
+  val lastMessageTime: Long = System.currentTimeMillis(),
+  val unreadByUids: List<String> = emptyList(),
+  @ServerTimestamp val createdAt: Timestamp? = null,
+  @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+  fun otherParticipantName(currentUid: String): String {
+    val otherUid = participantUids.firstOrNull { it != currentUid }
+    return otherUid?.let { participantNames[it] }.orEmpty().ifBlank { "School Contact" }
+  }
+
+  fun otherParticipantRole(currentUid: String): String {
+    val otherUid = participantUids.firstOrNull { it != currentUid }
+    return otherUid?.let { participantRoles[it] }.orEmpty().ifBlank { "STAFF" }
+  }
+
+  fun isUnreadFor(currentUid: String): Boolean = unreadByUids.contains(currentUid)
+}
+
+@IgnoreExtraProperties
+data class DirectMessage(
+  @DocumentId val id: String = "",
+  val threadId: String = "",
+  val participantUids: List<String> = emptyList(),
+  val senderUid: String = "",
+  val senderName: String = "",
+  val senderRole: String = "",
+  val text: String = "",
+  val sentAtMillis: Long = System.currentTimeMillis(),
+  @ServerTimestamp val createdAt: Timestamp? = null
+)
+

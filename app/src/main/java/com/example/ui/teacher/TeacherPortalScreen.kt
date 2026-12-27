@@ -42,8 +42,16 @@ import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.automirrored.outlined.Assignment
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.automirrored.outlined.Message
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
+import com.example.data.model.AccountStatus
+import com.example.data.model.UserRole
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -131,6 +139,15 @@ fun TeacherPortalScreen(
   onPublishNotice: (title: String, content: String, category: NoticeCategory, audience: String, targetClasses: List<String>) -> Unit = { _, _, _, _, _ -> },
   onDraftCircularWithAi: (topic: String, audience: String, details: String, onResult: (String) -> Unit) -> Unit = { _, _, _, _ -> },
   onUpdateTeacherAssignments: (isClassTeacher: Boolean, classTeacherClass: String, subjectClasses: List<String>, classSubjectsMap: Map<String, String>) -> Unit = { _, _, _, _ -> },
+  timetableEntries: List<com.example.data.model.TimetableEntry> = emptyList(),
+  allUsers: List<UserProfile> = emptyList(),
+  messageThreads: List<com.example.data.model.DirectMessageThread> = emptyList(),
+  messagesByThread: Map<String, List<com.example.data.model.DirectMessage>> = emptyMap(),
+  onSaveTimetableEntry: (com.example.data.model.TimetableEntry) -> Unit = {},
+  onDeleteTimetableEntry: (String) -> Unit = {},
+  onStartDirectMessageThread: (otherUid: String, otherName: String, otherRole: String, subject: String, studentName: String, classSection: String, initialMessage: String) -> com.example.data.model.DirectMessageThread? = { _, _, _, _, _, _, _ -> null },
+  onSendDirectMessage: (threadId: String, text: String) -> Unit = { _, _ -> },
+  onMarkThreadRead: (threadId: String) -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
@@ -185,15 +202,18 @@ fun TeacherPortalScreen(
   }
 
   val pendingLeaveCount = leaves.count { it.leaveStatus == LeaveStatus.PENDING_TEACHER }
-  val tabs = remember(pendingLeaveCount) {
+  val unreadMsgCount = messageThreads.count { it.isUnreadFor(teacher.id) }
+  val tabs = remember(pendingLeaveCount, unreadMsgCount) {
     listOf(
-      PremiumTabItem("Attendance", Icons.Outlined.FactCheck, "tab_teacher_att"),
+      PremiumTabItem("Attendance", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.FactCheck, "tab_teacher_att"),
       PremiumTabItem("Marks Entry", Icons.Outlined.School, "tab_teacher_marks"),
-      PremiumTabItem("Leaves", Icons.Outlined.Assignment, "tab_teacher_leaves", pendingLeaveCount),
+      PremiumTabItem("Leaves", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Assignment, "tab_teacher_leaves", pendingLeaveCount),
       PremiumTabItem("Progress Reports", Icons.Outlined.PostAdd, "tab_teacher_reports"),
       PremiumTabItem("Announcements", Icons.Outlined.Campaign, "tab_teacher_broadcast"),
-      PremiumTabItem("Homework & Circulars", Icons.Outlined.Assignment, "tab_teacher_homework"),
-      PremiumTabItem("Teaching Load", Icons.Outlined.Tune, "tab_teacher_classes_config")
+      PremiumTabItem("Homework & Circulars", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Assignment, "tab_teacher_homework"),
+      PremiumTabItem("Teaching Load", Icons.Outlined.Tune, "tab_teacher_classes_config"),
+      PremiumTabItem("Timetable", Icons.Outlined.Schedule, "tab_teacher_timetable"),
+      PremiumTabItem("Messages", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Message, "tab_teacher_messages", unreadMsgCount)
     )
   }
 
@@ -276,6 +296,41 @@ fun TeacherPortalScreen(
     ) {
       // TAB 0: Daily Attendance Register
       if (selectedTab == 0) {
+        item {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            PremiumSecondaryButton(
+              text = "Attendance PDF",
+              icon = Icons.Outlined.PictureAsPdf,
+              onClick = {
+                val res = com.example.util.SchoolReportExporter.exportAttendancePdf(
+                  context = context,
+                  title = "Class ${activeClass.ifBlank { "All" }}",
+                  subtitle = "Faculty Attendance Register",
+                  records = attendanceRecords.filter { activeClass.isBlank() || "${it.grade}-${it.section}".equals(activeClass, ignoreCase = true) }
+                )
+                com.example.util.SchoolReportExporter.shareExportedFile(context, res)
+              },
+              modifier = Modifier.weight(1f).testTag("teacher_export_attendance_pdf")
+            )
+            PremiumSecondaryButton(
+              text = "Marks CSV",
+              icon = Icons.Outlined.Download,
+              onClick = {
+                val res = com.example.util.SchoolReportExporter.exportReportCardsCsv(
+                  context = context,
+                  title = "Class_${activeClass.ifBlank { "All" }}",
+                  marks = examMarks.filter { activeClass.isBlank() || "${it.grade}-${it.section}".equals(activeClass, ignoreCase = true) },
+                  reports = progressReports.filter { activeClass.isBlank() || "${it.grade}-${it.section}".equals(activeClass, ignoreCase = true) }
+                )
+                com.example.util.SchoolReportExporter.shareExportedFile(context, res)
+              },
+              modifier = Modifier.weight(1f).testTag("teacher_export_marks_csv")
+            )
+          }
+        }
         item {
           val todayMonthDay = SimpleDateFormat("MM-dd", Locale.getDefault()).format(Date())
           val classBirthdays = classStudents.filter { it.isBirthdayToday(todayMonthDay) }
@@ -362,7 +417,7 @@ fun TeacherPortalScreen(
         if (classStudents.isEmpty()) {
           item {
             EmptyStateCard(
-              icon = Icons.Outlined.FactCheck,
+              icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.FactCheck,
               title = "No Students In Selected Class",
               description = "Select another class above or enroll students into Class $activeClass."
             )
@@ -636,7 +691,7 @@ fun TeacherPortalScreen(
         if (classLeaves.isEmpty()) {
           item {
             EmptyStateCard(
-              icon = Icons.Outlined.Assignment,
+              icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Assignment,
               title = "No Leave Applications Pending",
               description = "Leave requests submitted by parents for Class $activeClass will appear here."
             )
@@ -927,7 +982,7 @@ fun TeacherPortalScreen(
             SectionHeader(
               title = "Homework & Class Circulars",
               subtitle = "Assign tasks or post circulars for selected classes",
-              icon = Icons.Outlined.Assignment
+              icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Assignment
             )
             Spacer(modifier = Modifier.height(12.dp))
             Row(
@@ -964,7 +1019,7 @@ fun TeacherPortalScreen(
         if (homework.isEmpty()) {
           item {
             EmptyStateCard(
-              icon = Icons.Outlined.Assignment,
+              icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Assignment,
               title = "No Homework Assigned Yet",
               description = "Tap Assign Homework above to post subject tasks for your classes."
             )
@@ -1292,6 +1347,52 @@ fun TeacherPortalScreen(
                 .testTag("save_teaching_load_btn")
             )
           }
+        }
+      }
+
+      // TAB 7: Class Timetable Management
+      if (selectedTab == 7) {
+        item {
+          com.example.ui.components.TimetableScheduleView(
+            entries = timetableEntries,
+            availableClasses = (allTeacherClasses + listOf("10-A", "10-B", "8-A")).distinct(),
+            initialClassSection = activeClass.ifBlank { allTeacherClasses.firstOrNull() ?: "10-A" },
+            canEdit = true,
+            currentTeacherId = teacher.id,
+            currentTeacherName = teacher.name,
+            onSaveEntry = onSaveTimetableEntry,
+            onDeleteEntry = onDeleteTimetableEntry
+          )
+        }
+      }
+
+      // TAB 8: Parent-Teacher Direct Messaging
+      if (selectedTab == 8) {
+        item {
+          val parentContacts = allUsers
+            .filter { it.userRole == UserRole.PARENT && it.accountStatus == AccountStatus.APPROVED }
+            .map { p ->
+              val child = students.firstOrNull { p.linkedStudentIds.contains(it.id) || it.parentPhone == p.phone }
+              com.example.ui.components.MessageContactOption(
+                uid = p.id,
+                name = p.name,
+                role = "PARENT",
+                subtitle = child?.let { "${it.name} (${it.classSection})" } ?: p.phone,
+                studentName = child?.name.orEmpty(),
+                classSection = child?.classSection.orEmpty()
+              )
+            }
+          com.example.ui.components.DirectMessagingView(
+            currentUser = teacher,
+            threads = messageThreads,
+            messagesByThread = messagesByThread,
+            contacts = parentContacts,
+            onStartThread = { contact, subject, msg ->
+              onStartDirectMessageThread(contact.uid, contact.name, contact.role, subject, contact.studentName, contact.classSection, msg)
+            },
+            onSendMessage = onSendDirectMessage,
+            onMarkThreadRead = onMarkThreadRead
+          )
         }
       }
     }
@@ -1953,7 +2054,7 @@ fun TeacherAssignHomeworkDialog(
         DialogHeader(
           title = "Assign Class Homework",
           subtitle = "Assign tasks for one or multiple selected classes",
-          icon = Icons.Outlined.Assignment,
+          icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Assignment,
           onClose = onDismiss,
           closeIcon = Icons.Outlined.Close
         )

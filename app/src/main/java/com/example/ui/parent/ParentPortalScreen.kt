@@ -52,6 +52,11 @@ import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.Message
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -139,6 +144,13 @@ fun ParentPortalScreen(
   onOpenStudyAssistant: () -> Unit = {},
   onDraftLeaveWithAi: (student: Student, roughReason: String, startDate: String, endDate: String, onResult: (String) -> Unit) -> Unit = { _, _, _, _, _ -> },
   onUpdateStudentTransport: (studentId: String, usesVan: Boolean, vanName: String, vanStop: String) -> Unit = { _, _, _, _ -> },
+  currentUser: com.example.data.model.UserProfile? = null,
+  timetableEntries: List<com.example.data.model.TimetableEntry> = emptyList(),
+  messageThreads: List<com.example.data.model.DirectMessageThread> = emptyList(),
+  messagesByThread: Map<String, List<com.example.data.model.DirectMessage>> = emptyMap(),
+  onStartDirectMessageThread: (otherUid: String, otherName: String, otherRole: String, subject: String, studentName: String, classSection: String, initialMessage: String) -> com.example.data.model.DirectMessageThread? = { _, _, _, _, _, _, _ -> null },
+  onSendDirectMessage: (threadId: String, text: String) -> Unit = { _, _ -> },
+  onMarkThreadRead: (threadId: String) -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
@@ -475,6 +487,7 @@ fun ParentPortalScreen(
         }
 
         // Full-bleed Unified Feature Tab Bar
+        val unreadMsgCount = currentUser?.let { u -> messageThreads.count { it.isUnreadFor(u.id) } } ?: 0
         PremiumScrollableTabBar(
           tabs = listOf(
             PremiumTabItem("School Van", Icons.Outlined.DirectionsBus, "tab_parent_van"),
@@ -483,7 +496,9 @@ fun ParentPortalScreen(
             PremiumTabItem("Notices", Icons.Outlined.Campaign, "tab_parent_announcements"),
             PremiumTabItem("Contacts", Icons.Outlined.Phone, "tab_parent_contacts"),
             PremiumTabItem("Leaves", Icons.Outlined.CalendarMonth, "tab_parent_leaves"),
-            PremiumTabItem("Homework", Icons.Outlined.MenuBook, "tab_parent_homework")
+            PremiumTabItem("Homework", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook, "tab_parent_homework"),
+            PremiumTabItem("Timetable", Icons.Outlined.Schedule, "tab_parent_timetable"),
+            PremiumTabItem("Messages", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Message, "tab_parent_messages", unreadMsgCount)
           ),
           selectedIndex = selectedFeatureTab,
           onSelectTab = { selectedFeatureTab = it }
@@ -586,11 +601,44 @@ fun ParentPortalScreen(
       // TAB 1: Weekly Attendance Visualization
       if (selectedFeatureTab == 1) {
         item {
-          Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+          Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             WeeklyAttendanceTrendVisualization(
               student = activeChild,
               attendanceRecords = attendanceRecords
             )
+            val childAtt = attendanceRecords.filter {
+              it.studentId == activeChild.id || it.studentName.equals(activeChild.name, ignoreCase = true)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              PremiumSecondaryButton(
+                text = "Export PDF",
+                icon = Icons.Outlined.PictureAsPdf,
+                onClick = {
+                  val res = com.example.util.SchoolReportExporter.exportAttendancePdf(
+                    context = context,
+                    title = "${activeChild.name} (${activeChild.classSection})",
+                    subtitle = "Student Attendance Summary",
+                    records = childAtt
+                  )
+                  com.example.util.SchoolReportExporter.shareExportedFile(context, res)
+                },
+                modifier = Modifier.weight(1f).testTag("export_parent_attendance_pdf")
+              )
+              PremiumSecondaryButton(
+                text = "Export CSV",
+                icon = Icons.Outlined.Download,
+                onClick = {
+                  val res = com.example.util.SchoolReportExporter.exportAttendanceCsv(
+                    context = context,
+                    title = "${activeChild.name}_${activeChild.classSection}",
+                    records = childAtt,
+                    students = listOf(activeChild)
+                  )
+                  com.example.util.SchoolReportExporter.shareExportedFile(context, res)
+                },
+                modifier = Modifier.weight(1f).testTag("export_parent_attendance_csv")
+              )
+            }
           }
         }
       }
@@ -816,6 +864,33 @@ fun ParentPortalScreen(
                   color = colors.textSecondary
                 )
                 StatusBadgePill(text = "Principal Endorsed", tone = BadgeTone.SUCCESS)
+              }
+
+              Spacer(modifier = Modifier.height(10.dp))
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PremiumSecondaryButton(
+                  text = "Export PDF",
+                  icon = Icons.Outlined.PictureAsPdf,
+                  onClick = {
+                    val res = com.example.util.SchoolReportExporter.exportProgressReportPdf(context, report)
+                    com.example.util.SchoolReportExporter.shareExportedFile(context, res)
+                  },
+                  modifier = Modifier.weight(1f).testTag("export_report_pdf_${report.id}")
+                )
+                PremiumSecondaryButton(
+                  text = "Export CSV",
+                  icon = Icons.Outlined.Download,
+                  onClick = {
+                    val res = com.example.util.SchoolReportExporter.exportReportCardsCsv(
+                      context = context,
+                      title = "${report.studentName}_${report.examName}",
+                      marks = emptyList(),
+                      reports = listOf(report)
+                    )
+                    com.example.util.SchoolReportExporter.shareExportedFile(context, res)
+                  },
+                  modifier = Modifier.weight(1f).testTag("export_report_csv_${report.id}")
+                )
               }
             }
           }
@@ -1051,7 +1126,7 @@ fun ParentPortalScreen(
                       Toast.makeText(context, "SMS: ${contact.phone}", Toast.LENGTH_SHORT).show()
                     }
                   },
-                  icon = Icons.Outlined.Message,
+                  icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Message,
                   modifier = Modifier
                     .weight(1f)
                     .testTag("sms_staff_${contact.id}")
@@ -1237,7 +1312,7 @@ fun ParentPortalScreen(
             SectionHeader(
               title = "${activeChild.name}'s Homework",
               subtitle = "Class ${activeChild.classSection} · Assigned by Subject Faculty",
-              icon = Icons.Outlined.MenuBook
+              icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook
             )
           }
           Spacer(modifier = Modifier.height(10.dp))
@@ -1247,7 +1322,7 @@ fun ParentPortalScreen(
           item {
             Box(modifier = Modifier.padding(horizontal = 16.dp)) {
               EmptyStateCard(
-                icon = Icons.Outlined.MenuBook,
+                icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook,
                 title = "No Homework Assigned",
                 description = "All homework tasks for Class ${activeChild.classSection} are up to date."
               )
@@ -1310,6 +1385,54 @@ fun ParentPortalScreen(
                 }
               }
             }
+          }
+        }
+      }
+
+      // TAB 7: Class Timetable & Period Schedule
+      if (selectedFeatureTab == 7) {
+        item {
+          Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+            com.example.ui.components.TimetableScheduleView(
+              entries = timetableEntries,
+              availableClasses = children.map { it.classSection }.distinct(),
+              initialClassSection = activeChild.classSection,
+              canEdit = false
+            )
+          }
+        }
+      }
+
+      // TAB 8: Parent-Teacher Direct Messaging
+      if (selectedFeatureTab == 8) {
+        item {
+          Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+            val effectiveUser = currentUser ?: com.example.data.model.UserProfile(
+              id = "parent-local",
+              name = activeChild.parentName.ifBlank { "Parent" },
+              role = com.example.data.model.UserRole.PARENT.name
+            )
+            val contactOptions = staffContacts.map { sc ->
+              com.example.ui.components.MessageContactOption(
+                uid = sc.id,
+                name = sc.name,
+                role = sc.role.name,
+                subtitle = sc.assignedClass.ifBlank { sc.subjects },
+                studentName = activeChild.name,
+                classSection = activeChild.classSection
+              )
+            }
+            com.example.ui.components.DirectMessagingView(
+              currentUser = effectiveUser,
+              threads = messageThreads,
+              messagesByThread = messagesByThread,
+              contacts = contactOptions,
+              onStartThread = { contact, subject, msg ->
+                onStartDirectMessageThread(contact.uid, contact.name, contact.role, subject, contact.studentName, contact.classSection, msg)
+              },
+              onSendMessage = onSendDirectMessage,
+              onMarkThreadRead = onMarkThreadRead
+            )
           }
         }
       }

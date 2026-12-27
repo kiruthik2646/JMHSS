@@ -24,7 +24,7 @@ abstract class SchoolDatabase : RoomDatabase() {
           SchoolDatabase::class.java,
           "jmhss_school_offline.db"
         )
-          .fallbackToDestructiveMigration()
+          .fallbackToDestructiveMigration(dropAllTables = true)
           .build()
         INSTANCE = instance
         instance

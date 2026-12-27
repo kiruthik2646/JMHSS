@@ -3,6 +3,9 @@
     <files-path
         name="internal_apk_downloads"
         path="apk_downloads/" />
+    <files-path
+        name="exported_docs"
+        path="exports/" />
     <external-files-path
         name="external_apk_downloads"
         path="Download/" />
@@ -10,3 +13,4 @@
         name="public_downloads"
         path="Download/" />
 </paths>
+

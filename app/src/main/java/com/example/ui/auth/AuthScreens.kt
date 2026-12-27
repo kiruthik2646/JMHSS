@@ -328,7 +328,7 @@ fun LoginContent(
           },
           trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleDropdownExpanded) },
           modifier = Modifier
-            .menuAnchor()
+            .menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable)
             .fillMaxWidth()
             .testTag("login_role_dropdown")
         )
@@ -800,7 +800,7 @@ fun RegisterContent(
           colors = fieldColors,
           trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleDropdownExpanded) },
           modifier = Modifier
-            .menuAnchor()
+            .menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable)
             .fillMaxWidth()
             .testTag("reg_role_dropdown")
         )

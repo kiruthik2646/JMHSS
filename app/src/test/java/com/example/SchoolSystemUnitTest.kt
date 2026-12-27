@@ -1519,4 +1519,123 @@ class SchoolSystemUnitTest {
     )
     assertEquals("https://drive.google.com/uc?export=download&id=1AbCdEfGhIjK", driveTarget.primaryApkUrl)
   }
+
+  @Test
+  fun testTimetableCrudAndRealModeIsolation() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = SchoolRepository(context)
+
+    if (!com.example.BuildConfig.IS_DEMO_MODE) {
+      assertTrue("Real mode must start with empty timetable", repo.timetableEntries.value.isEmpty())
+      assertTrue("Real mode must start with empty direct message threads", repo.messageThreads.value.isEmpty())
+    }
+
+    val saved = repo.addOrUpdateTimetableEntry(
+      com.example.data.model.TimetableEntry(
+        classSection = "10-A",
+        dayOfWeek = "MON",
+        periodNumber = 1,
+        startTime = "09:00 AM",
+        endTime = "09:45 AM",
+        subject = "Mathematics",
+        teacherName = "Prof. Sundararajan",
+        roomNumber = "Room 201"
+      )
+    )
+    assertTrue(repo.timetableEntries.value.any { it.id == saved.id && it.subject == "Mathematics" })
+
+    repo.deleteTimetableEntry(saved.id)
+    assertFalse(repo.timetableEntries.value.any { it.id == saved.id })
+  }
+
+  @Test
+  fun testDirectMessagingThreadUnreadAndReplyFlow() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = SchoolRepository(context)
+
+    repo.registerAccount(
+      name = "Parent Msg Test",
+      phone = "9842290001",
+      email = "parent.msg@jmhss.edu.in",
+      admissionNo = "2026901",
+      requestedRole = UserRole.PARENT
+    )
+    val parent = repo.currentUser.value!!
+
+    val thread = repo.startOrGetMessageThread(
+      otherUid = "teacher-msg-1",
+      otherName = "Mrs. Meenakshi",
+      otherRole = "TEACHER",
+      subject = "Unit Test Portion",
+      studentName = "Aarav",
+      classSection = "10-A",
+      initialMessage = "Could you share the Science unit test syllabus?"
+    )
+    assertNotNull(thread)
+    assertTrue(thread!!.unreadByUids.contains("teacher-msg-1"))
+    assertEquals(1, repo.messagesByThread.value[thread.id]?.size)
+
+    repo.sendDirectMessage(thread.id, "Thank you ma'am!")
+    assertEquals(2, repo.messagesByThread.value[thread.id]?.size)
+    assertEquals("Thank you ma'am!", repo.messageThreads.value.first { it.id == thread.id }.lastMessageText)
+    assertEquals(parent.id, repo.messagesByThread.value[thread.id]?.first()?.senderUid)
+
+    repo.markThreadRead(thread.id)
+    assertFalse(repo.messageThreads.value.first { it.id == thread.id }.isUnreadFor(parent.id))
+  }
+
+  @Test
+  fun testPdfAndCsvReportExportersGenerateValidFiles() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val report = DigitalProgressReport(
+      id = "rep-export-1",
+      studentId = "stud-export-1",
+      studentName = "Kavin R.",
+      grade = "10",
+      section = "A",
+      examName = "Half-Yearly Exam",
+      term = "Term 2 (2026)",
+      subjectMarks = mapOf("Mathematics" to 96, "Science" to 92, "English" to 89),
+      totalMarks = 277,
+      maxMarks = 300,
+      percentage = 92.3f,
+      gradeLetter = "A+",
+      qualitativeFeedback = "Outstanding analytical ability",
+      teacherName = "Prof. K. Sundararajan",
+      reportDate = "27 Dec 2026"
+    )
+    val records = listOf(
+      com.example.data.model.AttendanceRecord(
+        id = "att-export-1",
+        studentId = "stud-export-1",
+        studentName = "Kavin R.",
+        grade = "10",
+        section = "A",
+        date = "2026-12-27",
+        session = "FULL_DAY",
+        status = "PRESENT",
+        reason = "On time"
+      )
+    )
+
+    val reportPdf = com.example.util.SchoolReportExporter.exportProgressReportPdf(context, report)
+    assertTrue("Report PDF must exist", reportPdf.file.exists())
+    assertTrue("Report PDF must be non-empty", reportPdf.file.length() > 100L)
+    assertEquals("application/pdf", reportPdf.mimeType)
+
+    val attPdf = com.example.util.SchoolReportExporter.exportAttendancePdf(context, "Class 10-A", "Summary", records)
+    assertTrue("Attendance PDF must exist", attPdf.file.exists())
+    assertTrue("Attendance PDF must be non-empty", attPdf.file.length() > 100L)
+
+    val reportCsv = com.example.util.SchoolReportExporter.exportReportCardsCsv(context, "10A", emptyList(), listOf(report))
+    val reportCsvText = reportCsv.file.readText()
+    assertTrue(reportCsvText.startsWith("Student Name,Class,Section,Exam,Subject"))
+    assertTrue(reportCsvText.contains("Mathematics"))
+    assertTrue(reportCsvText.contains("Kavin R."))
+
+    val attCsv = com.example.util.SchoolReportExporter.exportAttendanceCsv(context, "10A", records)
+    val attCsvText = attCsv.file.readText()
+    assertTrue(attCsvText.startsWith("Date,Student Name,Grade,Section,Session,Status"))
+    assertTrue(attCsvText.contains("PRESENT"))
+  }
 }

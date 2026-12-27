@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ShowChart
-import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,7 +62,7 @@ fun D3MarksTrendChart(
 
   if (dataPoints.isEmpty()) {
     EmptyStateCard(
-      icon = Icons.Outlined.ShowChart,
+      icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ShowChart,
       title = "Academic Progress Trend",
       description = "No exam marks published yet for $studentName. Marks entered by teachers will appear on this trend chart.",
       modifier = modifier.testTag("d3_marks_trend_card")
@@ -261,7 +261,7 @@ fun D3MarksTrendChart(
     SectionHeader(
       title = "Academic Progress Trend",
       subtitle = "$studentName · Performance curve across terms",
-      icon = Icons.Outlined.ShowChart,
+      icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ShowChart,
       trailing = {
         StatusBadgePill(text = "Interactive", tone = BadgeTone.INFO)
       }
@@ -367,7 +367,7 @@ fun D3MarksTrendChart(
       verticalAlignment = Alignment.CenterVertically
     ) {
       Icon(
-        imageVector = Icons.Outlined.TrendingUp,
+        imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.TrendingUp,
         contentDescription = null,
         tint = colors.textSecondary,
         modifier = Modifier.padding(end = 4.dp).height(14.dp)

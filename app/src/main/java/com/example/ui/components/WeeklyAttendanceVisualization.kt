@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Timeline
-import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -138,7 +138,7 @@ fun WeeklyAttendanceTrendVisualization(
           StatusBadgePill(
             text = "${student.attendanceRate}% Avg",
             tone = if (student.attendanceRate >= 85f) BadgeTone.SUCCESS else BadgeTone.ERROR,
-            icon = Icons.Outlined.TrendingUp
+            icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.TrendingUp
           )
         }
       )

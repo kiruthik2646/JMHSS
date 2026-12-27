@@ -42,8 +42,12 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.HowToReg
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Speed
@@ -140,6 +144,9 @@ fun PrincipalDashboardScreen(
   onDispatchVanDelay: (routeId: String, delayMessage: String) -> Unit = { _, _ -> },
   onUpdateBusName: (routeId: String, newBusName: String) -> Unit = { _, _ -> },
   onAiDraftRequest: ((prompt: String, onComplete: (String) -> Unit) -> Unit)? = null,
+  timetableEntries: List<com.example.data.model.TimetableEntry> = emptyList(),
+  onSaveTimetableEntry: (com.example.data.model.TimetableEntry) -> Unit = {},
+  onDeleteTimetableEntry: (String) -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
@@ -160,12 +167,13 @@ fun PrincipalDashboardScreen(
 
   val tabs = remember(pendingUsers.size, escalatedLeaves.size) {
     listOf(
-      PremiumTabItem("Overview", Icons.Outlined.FactCheck, "tab_principal_overview"),
+      PremiumTabItem("Overview", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.FactCheck, "tab_principal_overview"),
       PremiumTabItem("Approvals", Icons.Outlined.HowToReg, "tab_principal_approvals", pendingUsers.size),
       PremiumTabItem("Leaves", Icons.Outlined.AssignmentTurnedIn, "tab_principal_leaves", escalatedLeaves.size),
       PremiumTabItem("Fleet", Icons.Outlined.DirectionsBus, "tab_principal_fleet"),
       PremiumTabItem("Users & Roles", Icons.Outlined.Groups, "tab_principal_users"),
-      PremiumTabItem("Broadcasts", Icons.Outlined.Campaign, "tab_principal_broadcasts")
+      PremiumTabItem("Broadcasts", Icons.Outlined.Campaign, "tab_principal_broadcasts"),
+      PremiumTabItem("Timetable", Icons.Outlined.Schedule, "tab_principal_timetable")
     )
   }
 
@@ -208,6 +216,41 @@ fun PrincipalDashboardScreen(
     ) {
       // TAB 0: Master Overview
       if (selectedTab == 0) {
+        item {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            PremiumSecondaryButton(
+              text = "School Attendance PDF",
+              icon = Icons.Outlined.PictureAsPdf,
+              onClick = {
+                val res = com.example.util.SchoolReportExporter.exportAttendancePdf(
+                  context = context,
+                  title = "JMHSS Whole School",
+                  subtitle = "Master Attendance Report",
+                  records = attendanceRecords
+                )
+                com.example.util.SchoolReportExporter.shareExportedFile(context, res)
+              },
+              modifier = Modifier.weight(1f).testTag("principal_export_attendance_pdf")
+            )
+            PremiumSecondaryButton(
+              text = "Attendance CSV",
+              icon = Icons.Outlined.Download,
+              onClick = {
+                val res = com.example.util.SchoolReportExporter.exportAttendanceCsv(
+                  context = context,
+                  title = "JMHSS_School",
+                  records = attendanceRecords,
+                  students = students
+                )
+                com.example.util.SchoolReportExporter.shareExportedFile(context, res)
+              },
+              modifier = Modifier.weight(1f).testTag("principal_export_attendance_csv")
+            )
+          }
+        }
         item {
           val todayMonthDay = SimpleDateFormat("MM-dd", Locale.getDefault()).format(Date())
           val todayBirthdays = students.filter { it.isBirthdayToday(todayMonthDay) }
@@ -1483,6 +1526,23 @@ fun PrincipalDashboardScreen(
             onAssignClassHomework = onAssignHomework,
             onDispatchVanDelayAlert = onDispatchVanDelay,
             onAiDraftRequest = onAiDraftRequest
+          )
+        }
+      }
+
+      // TAB 6: School Timetable Management
+      if (selectedTab == 6) {
+        item {
+          val classes = (students.map { it.classSection } + listOf("10-A", "10-B", "8-A", "12-A")).distinct()
+          com.example.ui.components.TimetableScheduleView(
+            entries = timetableEntries,
+            availableClasses = classes,
+            initialClassSection = classes.firstOrNull() ?: "10-A",
+            canEdit = true,
+            currentTeacherId = principal.id,
+            currentTeacherName = principal.name,
+            onSaveEntry = onSaveTimetableEntry,
+            onDeleteEntry = onDeleteTimetableEntry
           )
         }
       }
