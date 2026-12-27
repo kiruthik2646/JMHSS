@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.MapsInitializer
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
@@ -175,7 +176,9 @@ fun SchoolBusGoogleMap(
         )
         val etaMinutes = ((distanceMeters / 300).toInt()).coerceAtLeast(1)
         val mapsApiKey = remember {
-          BuildConfig.MAPS_API_KEY.takeIf { it.isNotBlank() && it != "YOUR_GOOGLE_MAPS_API_KEY" }.orEmpty()
+          BuildConfig.MAPS_API_KEY.trim().takeIf {
+            it.startsWith("AIza") && it.length >= 30
+          }.orEmpty()
         }
 
         // Clean Navy Navigation Header HUD
@@ -254,6 +257,11 @@ fun SchoolBusGoogleMap(
             .background(colors.subCardBackground)
         ) {
           if (mapsApiKey.isNotBlank() && !isRobolectric) {
+            LaunchedEffect(mapsApiKey) {
+              try {
+                MapsInitializer.initialize(context.applicationContext, MapsInitializer.Renderer.LATEST) {}
+              } catch (_: Exception) {}
+            }
             val scope = rememberCoroutineScope()
             val busLatLng = LatLng(assignedRoute.currentLat, assignedRoute.currentLng)
             val pickupLatLng = LatLng(pickupLat, pickupLng)
@@ -435,7 +443,7 @@ fun SchoolBusGoogleMap(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                  text = "Fallback radar active. Add MAPS_API_KEY in Secrets for live Google Maps traffic overlay.",
+                  text = "Tiruppur GPS Radar active. Add a Google Maps API key (AIza...) in AI Studio Secrets for live Google Traffic.",
                   style = MaterialTheme.typography.labelSmall,
                   color = colors.textPrimary
                 )

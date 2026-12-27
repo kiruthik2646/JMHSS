@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JMHSS Fast Android APK Download Mirror</title>
+  <meta name="theme-color" content="#14243A" />
+  <style>
+    :root { --navy:#14243A; --blue:#315E91; --bg:#F5F7FA; --card:#FFF; --sub:#F8FAFC; --text:#202B3C; --muted:#64748B; --border:#E2E8F0; --ok:#27845B; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,sans-serif; }
+    body { background:var(--bg); color:var(--text); line-height:1.5; padding-bottom:40px; }
+    header { background:var(--navy); color:#FFF; padding:16px; border-bottom:3px solid var(--blue); }
+    .wrap { max-width:860px; margin:0 auto; padding:0 14px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:18px; margin-top:16px; }
+    h1 { font-size:18px; font-weight:800; }
+    h2 { font-size:16px; font-weight:700; margin-bottom:4px; }
+    .muted { font-size:13px; color:var(--muted); }
+    .btn { display:inline-flex; align-items:center; justify-content:center; width:100%; min-height:46px; padding:10px 14px; border-radius:10px; font-size:14px; font-weight:600; border:1px solid transparent; cursor:pointer; text-decoration:none; margin-top:8px; }
+    .btn-ok { background:var(--ok); color:#FFF; }
+    .btn-navy { background:var(--navy); color:#FFF; }
+    .btn-blue { background:var(--blue); color:#FFF; }
+    .btn-out { background:var(--sub); color:var(--text); border-color:var(--border); }
+    .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+    .row .btn { width:auto; flex:1 1 150px; margin-top:0; }
+    #prog { display:none; margin-top:14px; padding:12px; border-radius:10px; background:var(--sub); border:1px solid var(--border); }
+    .bar-bg { width:100%; height:10px; border-radius:999px; background:var(--border); overflow:hidden; margin:8px 0; }
+    .bar-fill { width:0%; height:100%; background:var(--ok); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+      <div>
+        <h1>JMHSS Android APK — Fast Lightweight Downloader</h1>
+        <div style="font-size:12px; color:#C6D6EC;">Zero web-app overhead · 4x Parallel HTTP Range APK Fetcher</div>
+      </div>
+      <a href="./index.html" style="color:#FFF; font-size:12.5px; font-weight:600; text-decoration:underline;">Back to Main Page</a>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="prog">
+      <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:700;">
+        <span id="pTitle">Starting...</span>
+        <span id="pPct">0%</span>
+      </div>
+      <div class="bar-bg"><div id="pBar" class="bar-fill"></div></div>
+      <div id="pStats" class="muted">Connecting...</div>
+    </div>
+
+    <div class="card">
+      <h2>Real Working Android App (`JMHSS-Real-App.apk`)</h2>
+      <p class="muted">Full native Jetpack Compose Android APK (zero demo data).</p>
+      <button type="button" class="btn btn-ok" onclick="dl('JMHSS-Real-App.apk', './JMHSS-Real-App.apk')">4x Parallel Accelerated Download (Real APK)</button>
+      <div class="row">
+        <a class="btn btn-navy" href="./JMHSS-Real-App.apk" download="JMHSS-Real-App.apk">Direct Browser Download</a>
+        <button type="button" class="btn btn-out" onclick="copy('JMHSS-Real-App.apk')">Copy URL for 1DM / ADM</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Interactive Demo Android App (`JMHSS-Demo-App.apk`)</h2>
+      <p class="muted">Full native Android APK pre-seeded with Tiruppur sample records &amp; 1-tap role switcher.</p>
+      <button type="button" class="btn btn-blue" onclick="dl('JMHSS-Demo-App.apk', './JMHSS-Demo-App.apk')">4x Parallel Accelerated Download (Demo APK)</button>
+      <div class="row">
+        <a class="btn btn-navy" href="./JMHSS-Demo-App.apk" download="JMHSS-Demo-App.apk">Direct Browser Download</a>
+        <button type="button" class="btn btn-out" onclick="copy('JMHSS-Demo-App.apk')">Copy URL for 1DM / ADM</button>
+      </div>
+    </div>
+  </main>
+  <script>
+    var PRE = 'https://ais-pre-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/';
+    function copy(f) {
+      var u = PRE + f;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(function(){ alert('Copied URL for 1DM/ADM:\n' + u); });
+      else window.prompt('Copy URL:', u);
+    }
+    function dl(name, url) {
+      var p = document.getElementById('prog'), ti = document.getElementById('pTitle'), pc = document.getElementById('pPct'), br = document.getElementById('pBar'), st = document.getElementById('pStats');
+      p.style.display = 'block'; ti.textContent = 'Downloading ' + name; pc.textContent = '0%'; br.style.width = '0%'; st.textContent = 'Probing HTTP Range...';
+      var t0 = Date.now();
+      fetch(url, { method: 'HEAD' }).then(function (hr) {
+        var tot = parseInt(hr.headers.get('content-length') || '0', 10);
+        var rng = (hr.headers.get('accept-ranges') || '').toLowerCase();
+        if (tot > 2097152 && rng.indexOf('bytes') !== -1) {
+          var W = 4, cs = Math.ceil(tot / W), bufs = new Array(W), got = new Array(W).fill(0);
+          function ui() {
+            var g = got.reduce(function(a,b){return a+b;},0), pct = Math.min(100, Math.round(g/tot*100));
+            pc.textContent = pct + '%'; br.style.width = pct + '%';
+            st.textContent = '4x Parallel: ' + (g/1048576).toFixed(1) + ' / ' + (tot/1048576).toFixed(1) + ' MB · ' + ((g/1024)/Math.max(0.2,(Date.now()-t0)/1000)).toFixed(0) + ' KB/s';
+          }
+          function part(i, tries) {
+            var s = i*cs, e = Math.min(tot-1, s+cs-1);
+            return fetch(url, { headers:{ Range:'bytes='+s+'-'+e } }).then(function(r){
+              if(!r.ok && r.status!==206) throw new Error(r.status);
+              var rd = r.body.getReader(), chunks=[], len=0;
+              function step(){
+                return rd.read().then(function(x){
+                  if(x.done){ var u=new Uint8Array(len), o=0; chunks.forEach(function(c){u.set(c,o);o+=c.byteLength;}); bufs[i]=u; return; }
+                  chunks.push(x.value); len+=x.value.byteLength; got[i]=len; ui(); return step();
+                });
+              }
+              return step();
+            }).catch(function(err){ if(tries>0) return part(i, tries-1); throw err; });
+          }
+          return Promise.all([part(0,2),part(1,2),part(2,2),part(3,2)]).then(function(){ return new Blob(bufs,{type:'application/vnd.android.package-archive'}); });
+        }
+        return fetch(url).then(function(r){ return r.blob(); });
+      }).then(function(blob){
+        pc.textContent = '100%'; br.style.width = '100%';
+        st.textContent = 'Complete (' + (blob.size/1048576).toFixed(1) + ' MB). Saving...';
+        var a = document.createElement('a'), u = URL.createObjectURL(blob); a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function(){ URL.revokeObjectURL(u); }, 5000);
+      }).catch(function(){ window.location.href = url; });
+    }
+  </script>
+</body>
+</html>

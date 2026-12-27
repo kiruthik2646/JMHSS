@@ -3,231 +3,390 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Jayanthi School App — Jayanthi Matriculation Higher Secondary School Official Web Portal &amp; APK Download</title>
-  <link rel="icon" type="image/jpeg" href="school_logo.jpg" />
-  <link rel="apple-touch-icon" href="school_logo.jpg" />
-  <link rel="manifest" href="manifest.json" />
+  <title>Jayanthi School Android App — Official Fast APK Download Portal</title>
   <meta name="theme-color" content="#14243A" />
-
-  <!-- SEO Meta Tags for Google Search & Chrome Discovery -->
-  <meta name="description" content="Official Web App, Instant Chrome WebAPK, and Android APK Download Portal for Jayanthi Matriculation Higher Secondary School (JMHSS), Tiruppur — Jayanthi School App / Jayanthi App. Launch or download Real Working App or Demo App backed by asia-south1 (Mumbai, nearest India datacenter to Tiruppur)." />
-  <meta name="keywords" content="jayanthi school app, jayanthi app, jayanthi matric school app, jayanthi matriculation higher secondary school, jayanthi matriculation higher secondary school app download, jayanthi school app download, jayanthi matric school app download, jayanthi matric higher secondary school, jayanthi matric higher secondary school apk, jmhss app download, jayanthi school apk, jayanthi school download, jayanthi matric app, tiruppur jayanthi school, jmhss tiruppur, jayanthi school portal, jayanthi arulpuram, jayanthi gardens tiruppur, download jayanthi school app" />
-  <meta name="author" content="Jayanthi Matriculation Higher Secondary School, Tiruppur" />
-  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
-  <link rel="canonical" href="https://ais-dev-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/" />
-
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://ais-dev-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/" />
-  <meta property="og:title" content="Jayanthi Matriculation Higher Secondary School App — Official Web Portal &amp; APK Download" />
-  <meta property="og:description" content="Launch the instant Web App or download the official Jayanthi School App APK (JMHSS Tiruppur). Separate Real Working App and Demo builds available." />
-  <meta property="og:image" content="https://ais-dev-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/school_logo.jpg" />
-
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "EducationalOrganization",
-        "@id": "https://ais-dev-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/#school",
-        "name": "Jayanthi Matriculation Higher Secondary School",
-        "alternateName": ["Jayanthi Matric Higher Secondary School", "JMHSS", "Jayanthi School App", "Jayanthi App", "Jayanthi School Tiruppur"],
-        "url": "https://ais-dev-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/",
-        "logo": "https://ais-dev-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/school_logo.jpg",
-        "slogan": "Duty, Discipline, Dignity",
-        "address": {
-          "@type": "PostalAddress",
-          "streetAddress": "Jayanthi Gardens, Arulpuram, Palladam Road",
-          "addressLocality": "Tiruppur",
-          "postalCode": "641605",
-          "addressRegion": "Tamil Nadu",
-          "addressCountry": "IN"
-        }
-      },
-      {
-        "@type": "SoftwareApplication",
-        "@id": "https://ais-dev-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/#app",
-        "name": "Jayanthi Matriculation Higher Secondary School App",
-        "alternateName": ["Jayanthi School App", "Jayanthi App", "JMHSS App"],
-        "operatingSystem": "Android 8.0+, Chrome Instant WebAPK",
-        "applicationCategory": "EducationalApplication",
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" },
-        "downloadUrl": "https://ais-dev-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/JMHSS-Real-App.apk"
-      }
-    ]
-  }
-  </script>
-
   <style>
     :root {
-      --navy: #14243A; --blue: #315E91; --bg: #F5F7FA; --card: #FFFFFF; --subcard: #F8FAFC;
-      --text: #202B3C; --muted: #778397; --border: #E7EBF0;
-      --success: #27845B; --success-bg: #E9F6F0; --warning: #D69A35; --warning-bg: #FDF5E6;
-      --shadow: 0 4px 20px rgba(20, 36, 58, 0.06);
+      --navy: #14243A; --blue: #315E91; --bg: #F5F7FA; --card: #FFFFFF; --sub: #F8FAFC;
+      --text: #202B3C; --muted: #64748B; --border: #E2E8F0;
+      --ok: #27845B; --ok-bg: #E9F6F0; --warn: #D69A35; --warn-bg: #FDF5E6;
+      --shadow: 0 4px 18px rgba(20,36,58,0.06);
     }
     html[data-theme="dark"] {
-      --bg: #0D1520; --card: #142031; --subcard: #1A283D; --text: #F1F5F9; --muted: #9AA8BD; --border: #26364D;
-      --success-bg: rgba(39, 132, 91, 0.18); --warning-bg: rgba(214, 154, 53, 0.16);
-      --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      --bg: #0D1520; --card: #142031; --sub: #1A283D; --text: #F1F5F9; --muted: #94A3B8;
+      --border: #26364D; --ok-bg: rgba(39,132,91,.18); --warn-bg: rgba(214,154,53,.18);
+      --shadow: 0 8px 22px rgba(0,0,0,0.35);
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: var(--bg); color: var(--text); line-height: 1.6; }
-    .ribbon { background: var(--navy); color: #E2E8F0; padding: 8px 16px; font-size: 12px; font-weight: 600; border-bottom: 1px solid rgba(255,255,255,0.1); }
-    .ribbon-inner { max-width: 1080px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .theme-toggle-btn { background: rgba(255,255,255,0.12); color: #FFF; border: 1px solid rgba(255,255,255,0.22); border-radius: 8px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; min-height: 32px; }
-    header.hero { background: var(--navy); color: #FFF; padding: 38px 20px 58px; text-align: center; border-bottom: 4px solid var(--blue); }
-    .hero-inner { max-width: 820px; margin: 0 auto; }
-    .school-logo { width: 88px; height: 88px; border-radius: 50%; border: 3px solid #FFF; background: #FFF; object-fit: cover; margin-bottom: 14px; }
-    .motto-badge { display: inline-block; padding: 4px 14px; border-radius: 999px; background: rgba(49,94,145,0.38); border: 1px solid rgba(255,255,255,0.25); font-size: 12px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 10px; color: #E2EEFF; }
-    h1 { font-size: clamp(23px, 4vw, 32px); font-weight: 800; line-height: 1.2; margin-bottom: 6px; }
-    .tamil-subtitle { font-size: 15.5px; font-weight: 600; color: #BFD7F5; margin-bottom: 8px; }
-    .hero-desc { font-size: 14.5px; color: #D6E2F0; max-width: 660px; margin: 0 auto 10px; }
-    .campus-meta { font-size: 12.5px; color: #9FB7D3; font-weight: 500; }
-    main.container { max-width: 1080px; margin: -30px auto 50px; padding: 0 16px; }
-    .fast-banner { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--success); border-radius: 14px; padding: 14px 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; box-shadow: var(--shadow); }
-    .deliverables-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 18px; margin-bottom: 24px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 22px; box-shadow: var(--shadow); }
-    .card-production { border-top: 4px solid var(--navy); }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.5; padding-bottom: 48px; }
+    .ribbon { background: var(--navy); color: #D7E4F5; padding: 8px 16px; font-size: 12px; font-weight: 600; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 0 16px; }
+    .ribbon-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .top-btn { background: rgba(255,255,255,0.14); color: #FFF; border: 1px solid rgba(255,255,255,0.28); border-radius: 8px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; }
+    header.hero { background: var(--navy); color: #FFF; padding: 28px 16px 46px; text-align: center; border-bottom: 4px solid var(--blue); }
+    .crest { width: 64px; height: 64px; border-radius: 50%; background: #FFF; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+    h1 { font-size: clamp(20px, 3.6vw, 28px); font-weight: 800; line-height: 1.2; margin-bottom: 6px; }
+    .sub { font-size: 13.5px; color: #C6D6EC; max-width: 640px; margin: 0 auto; }
+    main.wrap { margin-top: -24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; box-shadow: var(--shadow); }
+    .card-real { border-top: 4px solid var(--navy); }
     .card-demo { border-top: 4px solid var(--blue); }
-    .pill { display: inline-flex; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 10px; }
-    .pill-success { background: var(--success-bg); color: var(--success); }
-    .pill-warning { background: var(--warning-bg); color: var(--warning); }
-    .card h2 { font-size: 19px; font-weight: 700; margin-bottom: 6px; }
-    .card-subtitle { font-size: 13.5px; color: var(--muted); margin-bottom: 14px; }
-    .checklist { list-style: none; margin-bottom: 18px; display: grid; gap: 6px; }
-    .checklist li { font-size: 13.5px; padding-left: 18px; position: relative; }
-    .checklist li::before { content: "✓"; position: absolute; left: 0; color: var(--success); font-weight: 800; }
-    .btn-stack { display: grid; gap: 10px; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; text-decoration: none; border: 1px solid transparent; cursor: pointer; }
-    .btn-primary { background: var(--navy); color: #FFF; }
+    .pill { display: inline-block; padding: 3px 11px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 8px; }
+    .pill-ok { background: var(--ok-bg); color: var(--ok); }
+    .pill-warn { background: var(--warn-bg); color: var(--warn); }
+    h2 { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+    .muted { font-size: 13px; color: var(--muted); }
+    .list { list-style: none; margin: 12px 0 16px; display: grid; gap: 5px; font-size: 13px; }
+    .list li { padding-left: 16px; position: relative; }
+    .list li::before { content: "✓"; position: absolute; left: 0; color: var(--ok); font-weight: 800; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 46px; padding: 10px 14px; border-radius: 11px; font-size: 14px; font-weight: 600; border: 1px solid transparent; cursor: pointer; text-decoration: none; margin-top: 8px; }
+    .btn-navy { background: var(--navy); color: #FFF; }
     .btn-blue { background: var(--blue); color: #FFF; }
-    .btn-success { background: var(--success); color: #FFF; }
-    .btn-outline { background: var(--subcard); color: var(--text); border-color: var(--border); }
-    .alt-apk-link { display: inline-block; margin-top: 8px; font-size: 12px; color: var(--muted); text-decoration: underline; }
-    .features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
-    .feature-box { background: var(--subcard); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
-    .feature-box h3 { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
-    .feature-box p { font-size: 12.5px; color: var(--muted); }
-    footer { max-width: 1080px; margin: 0 auto 36px; padding: 0 16px; text-align: center; font-size: 12px; color: var(--muted); }
+    .btn-ok { background: var(--ok); color: #FFF; }
+    .btn-out { background: var(--sub); color: var(--text); border-color: var(--border); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .row .btn { width: auto; flex: 1 1 135px; margin-top: 0; min-height: 42px; font-size: 13px; }
+    .prog-card { display: none; margin-top: 16px; border-left: 4px solid var(--ok); }
+    .bar-bg { width: 100%; height: 11px; border-radius: 999px; background: var(--border); overflow: hidden; margin: 8px 0; }
+    .bar-fill { width: 0%; height: 100%; background: var(--ok); transition: width 0.12s linear; }
+    .alt-box { margin-top: 16px; }
+    .alt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+    .alt-item { background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 12.5px; }
+    .alt-item strong { display: block; font-size: 13.5px; margin-bottom: 3px; }
+    .toast { position: fixed; bottom: 18px; right: 18px; background: var(--navy); color: #FFF; padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 99; }
+    .toast.show { opacity: 1; }
   </style>
 </head>
 <body>
   <div class="ribbon">
-    <div class="ribbon-inner">
-      <span>Tiruppur Campus · Database: asia-south1 (Mumbai, Nearest to Tiruppur &lt;25ms) · Offline-First Cache Ready</span>
-      <button class="theme-toggle-btn" id="themeToggleBtn" type="button" onclick="toggleSiteTheme()">Dark Mode</button>
+    <div class="wrap ribbon-row">
+      <span>JMHSS Tiruppur · Ultra-Light Android APK Download Page (&lt;9 KB · Zero Blocking Requests)</span>
+      <div style="display:flex; gap:8px;">
+        <a href="./fast-web.html" class="top-btn">Dedicated Fast Mirror</a>
+        <button id="themeToggleBtn" type="button" class="top-btn" onclick="toggleSiteTheme()">Dark Mode</button>
+      </div>
     </div>
   </div>
 
   <header class="hero">
-    <div class="hero-inner">
-      <img src="school_logo.jpg" alt="Jayanthi Matriculation Higher Secondary School Logo" class="school-logo" />
-      <div class="motto-badge">Duty · Discipline · Dignity</div>
-      <h1>Jayanthi Matriculation Higher Secondary School</h1>
-      <div class="tamil-subtitle">ஜெயந்தி மெட்ரிக் மேல்நிலைப் பள்ளி · திருப்பூர்</div>
-      <p class="hero-desc">Instant-loading Web Apps, Chrome WebAPK (~120 KB instant install), and Android APKs for Parents, Teachers, Drivers, Principal &amp; Management.</p>
-      <div class="campus-meta">Jayanthi Gardens, Arulpuram, Palladam Road, Tiruppur, Tamil Nadu 641605</div>
+    <div class="crest" aria-hidden="true">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#14243A" stroke-width="2">
+        <path d="M12 2L3 7l9 5 9-5-9-5z"/>
+        <path d="M3 12l9 5 9-5"/>
+        <path d="M3 17l9 5 9-5"/>
+      </svg>
     </div>
+    <h1>Jayanthi Matric Hr. Sec. School — Android App</h1>
+    <p class="sub">Tiruppur, Tamil Nadu · Direct Android APK Downloads with 4x Parallel Range Acceleration, Mirror Switch &amp; 1DM/ADM Support</p>
   </header>
 
-  <main class="container">
-    <div class="fast-banner">
-      <div>
-        <strong style="font-size:14.5px;">Fastest Option on Mobile: Instant WebAPK (~120 KB)</strong>
-        <div style="font-size:12.5px; color:var(--muted);">Opens in &lt;50ms and caches offline in Chrome without waiting for the 30 MB Android APK download.</div>
+  <main class="wrap">
+    <div id="dlProgressCard" class="card prog-card">
+      <div style="display:flex; justify-content:space-between; font-size:14px; font-weight:700;">
+        <span id="dlTitle">Preparing APK Download...</span>
+        <span id="dlPct">0%</span>
       </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button id="installPwaBtn" type="button" class="btn btn-success" style="display:none;" onclick="installFastPwa()">Install Instant Web App</button>
-        <a href="./real-app.html" class="btn btn-primary">Open Fast Real Web App</a>
+      <div class="bar-bg"><div id="dlBar" class="bar-fill"></div></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <span id="dlStats" class="muted">Initializing 4 parallel connections...</span>
+        <button type="button" class="btn btn-out" style="width:auto; min-height:34px; padding:4px 12px; margin:0;" onclick="cancelFastApk()">Cancel</button>
       </div>
     </div>
 
-    <section class="deliverables-grid" aria-label="App Builds and Web Portals">
-      <article class="card card-production">
-        <span class="pill pill-success">Production · Zero Demo Data</span>
-        <h2>Real Working App</h2>
-        <p class="card-subtitle">Clean institutional portal for live daily school operations. Zero mock users or sample records.</p>
-        <ul class="checklist">
-          <li>Blank start for real Principal, Teacher, Driver &amp; Parent registration</li>
-          <li>Live GPS bus tracking privacy gate + Quick Select Van Name only</li>
-          <li>Daily attendance, monthly %, 2-tier leaves, marks &amp; JSON backup</li>
-          <li>Firestore DB in asia-south1 (Mumbai, closest to Tiruppur)</li>
+    <section class="grid" style="margin-top:16px;">
+      <article class="card card-real">
+        <span class="pill pill-ok">Production · Real Android App</span>
+        <h2>JMHSS Real Working APK</h2>
+        <p class="muted">Clean school database build for live daily operations (zero sample data).</p>
+        <ul class="list">
+          <li>Google Sign-In + Principal, Teacher, Driver, Parent &amp; Office</li>
+          <li>Google Maps SDK live van GPS + privacy gate + Van Name quick select</li>
+          <li>Daily attendance, monthly %, 2-tier leaves, marks &amp; auto backup</li>
         </ul>
-        <div class="btn-stack">
-          <a href="./real-app.html" class="btn btn-primary">Launch Fast Real Web App (&lt;50ms)</a>
-          <a href="./JMHSS-Real-App.apk" download="JMHSS-Real-App.apk" class="btn btn-outline">Download Real Working APK (30 MB Android)</a>
+        <button type="button" class="btn btn-ok" onclick="fastApkDownload('JMHSS-Real-App.apk', 'dev')">Fast 4x Accelerated Download (Real APK)</button>
+        <div class="row">
+          <a href="./JMHSS-Real-App.apk" download="JMHSS-Real-App.apk" class="btn btn-navy">Direct Browser Download</a>
+          <a href="./real-app/JMHSS-Real-App.apk" download="JMHSS-Real-App.apk" class="btn btn-out">/real-app Folder APK</a>
         </div>
-        <a href="./JMHSS-School-app-debug.apk" download="JMHSS-School-app-debug.apk" class="alt-apk-link">Direct mirror: JMHSS-School-app-debug.apk</a>
+        <button type="button" class="btn btn-out" onclick="copyApkLink('JMHSS-Real-App.apk')">Copy Real APK URL (for 1DM / ADM)</button>
       </article>
 
       <article class="card card-demo">
-        <span class="pill pill-warning">Sandbox · Preloaded Tiruppur Data</span>
-        <h2>Interactive Demo App</h2>
-        <p class="card-subtitle">Explore every feature immediately using preloaded Tiruppur students, teachers, 3 buses &amp; 1-tap role switching.</p>
-        <ul class="checklist">
+        <span class="pill pill-warn">Sandbox · Interactive Demo</span>
+        <h2>JMHSS Demo App APK</h2>
+        <p class="muted">Preloaded Tiruppur campus, 3 school vans, students, teachers &amp; 1-tap switcher.</p>
+        <ul class="list">
           <li>1-Tap Demo Role Switcher across all 6 school portals</li>
-          <li>Pre-seeded Tiruppur buses (Van 1, Van 2, Van 4) &amp; GPS coords</li>
-          <li>Interactive "Simulate GPS Step (Demo)" in Driver Console</li>
-          <li>Reset Demo Data anytime without affecting Real App storage</li>
+          <li>Pre-seeded Van 1, Van 2, Van 4 + "Simulate GPS Step (Demo)"</li>
+          <li>Offline Tiruppur sample records + Reset Demo Data anytime</li>
         </ul>
-        <div class="btn-stack">
-          <a href="./demo-app.html" class="btn btn-blue">Launch Fast Demo Web App (&lt;50ms)</a>
-          <a href="./JMHSS-Demo-App.apk" download="JMHSS-Demo-App.apk" class="btn btn-outline">Download Demo APK (30 MB Android)</a>
+        <button type="button" class="btn btn-blue" onclick="fastApkDownload('JMHSS-Demo-App.apk', 'dev')">Fast 4x Accelerated Download (Demo APK)</button>
+        <div class="row">
+          <a href="./JMHSS-Demo-App.apk" download="JMHSS-Demo-App.apk" class="btn btn-navy">Direct Browser Download</a>
+          <a href="./demo-app/JMHSS-Demo-App.apk" download="JMHSS-Demo-App.apk" class="btn btn-out">/demo-app Folder APK</a>
         </div>
+        <button type="button" class="btn btn-out" onclick="copyApkLink('JMHSS-Demo-App.apk')">Copy Demo APK URL (for 1DM / ADM)</button>
       </article>
     </section>
 
-    <section class="card">
-      <h2 style="font-size:18px; margin-bottom:4px;">Speed &amp; South India Infrastructure</h2>
-      <p style="font-size:13px; color:var(--muted);">Engineered for low-latency Tiruppur connections on 4G/Wi-Fi.</p>
-      <div class="features-grid">
-        <div class="feature-box">
-          <h3>Zero Render-Blocking Scripts</h3>
-          <p>Web portals load instantly offline-first via Service Worker caching (~15 ms on repeat visits) with lazy-loaded maps.</p>
+    <section class="card alt-box">
+      <h2>Download Directly from GitHub (Fastest Global CDN)</h2>
+      <p class="muted">After clicking <strong>Push to GitHub</strong> in AI Studio, enter your GitHub repository (e.g. <code>username/repo</code>) to generate direct 1-click APK download links from GitHub:</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+        <input id="ghRepoInput" type="text" placeholder="username/repository or https://github.com/username/repo" style="flex:1 1 240px; min-height:44px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--card); color:var(--text); font-size:13.5px;" />
+        <button type="button" class="btn btn-navy" style="width:auto; min-height:44px; margin:0;" onclick="applyGithubRepo()">Save Repo</button>
+      </div>
+      <div id="ghLinksBox" style="display:none; margin-top:12px;">
+        <div class="row">
+          <a id="ghRawBtn" href="#" class="btn btn-ok" download="JMHSS-Real-App.apk">Real APK (GitHub real-app/)</a>
+          <a id="ghDemoRawBtn" href="#" class="btn btn-blue" download="JMHSS-Demo-App.apk">Demo APK (GitHub demo-app/)</a>
         </div>
-        <div class="feature-box">
-          <h3>Nearest Cloud DB: asia-south1</h3>
-          <p>Cloud Firestore runs in Mumbai (asia-south1), Google Cloud's closest datacenter to Tiruppur, Tamil Nadu (&lt;25 ms RTT).</p>
+        <div class="row">
+          <a id="ghRelBtn" href="#" class="btn btn-navy" download="JMHSS-Real-App.apk">Latest Release (Real APK)</a>
+          <a id="ghDemoRelBtn" href="#" class="btn btn-out" download="JMHSS-Demo-App.apk">Latest Release (Demo APK)</a>
         </div>
-        <div class="feature-box">
-          <h3>Chrome Instant WebAPK</h3>
-          <p>Tap "Install app" in Chrome menu or above to add Jayanthi School App to your Android home screen in 1 second.</p>
+        <div style="margin-top:8px; font-size:12px; color:var(--muted);" id="ghUrlPreview"></div>
+      </div>
+    </section>
+
+    <section class="card alt-box">
+      <h2>Other Fast Options to Download the Android APK</h2>
+      <div class="alt-grid">
+        <div class="alt-item">
+          <strong>1. Android 1DM / ADM Downloader</strong>
+          Tap <em>Copy APK URL</em> above and paste into 1DM or ADM on your phone for multi-thread speed and automatic pause/resume.
+        </div>
+        <div class="alt-item">
+          <strong>2. Google AI Studio Settings Menu</strong>
+          In AI Studio top-right Settings / Export, click <em>Generate APK / AAB</em> to download directly from Google's build artifact server.
+        </div>
+        <div class="alt-item">
+          <strong>3. GitHub Actions Auto-Build</strong>
+          Included workflow <code>.github/workflows/build-real-apk.yml</code> automatically builds and publishes <code>JMHSS-Real-App.apk</code> on every push.
         </div>
       </div>
     </section>
   </main>
 
-  <footer>
-    <p>&copy; 2026 Jayanthi Matriculation Higher Secondary School, Tiruppur, Tamil Nadu, India.</p>
-  </footer>
+  <div id="siteToast" class="toast"></div>
 
   <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    var LIVE_BASE = (window.location && window.location.origin && window.location.origin !== 'null')
+      ? (window.location.origin + '/')
+      : 'https://ais-dev-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/';
+    var activeAbort = null;
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(function () {});
+
+    function showMsg(txt) {
+      var t = document.getElementById('siteToast');
+      t.textContent = txt;
+      t.classList.add('show');
+      clearTimeout(window.__tTimer);
+      window.__tTimer = setTimeout(function () { t.classList.remove('show'); }, 3000);
     }
-    var deferredPrompt = null;
-    window.addEventListener('beforeinstallprompt', function (e) {
-      e.preventDefault();
-      deferredPrompt = e;
-      var btn = document.getElementById('installPwaBtn');
-      if (btn) btn.style.display = 'inline-flex';
-    });
-    function installFastPwa() {
-      if (!deferredPrompt) return;
-      deferredPrompt.prompt();
-      deferredPrompt.userChoice.then(function () { deferredPrompt = null; });
+
+    function copyApkLink(filename) {
+      var full = LIVE_BASE + filename;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(full).then(function () { showMsg('Copied ' + filename + ' URL for 1DM/ADM'); });
+      } else {
+        window.prompt('Copy APK URL:', full);
+      }
     }
+
+    function normalizeRepo(raw) {
+      var s = (raw || '').trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/^github\.com\//i, '').replace(/^\/+|\/+$/g, '');
+      var p = s.split('/').filter(Boolean);
+      return p.length >= 2 ? (p[0] + '/' + p[1]) : '';
+    }
+
+    function renderGithubBox(slug) {
+      var box = document.getElementById('ghLinksBox');
+      if (!slug) { box.style.display = 'none'; return; }
+      var rawRealUrl = 'https://github.com/' + slug + '/raw/main/real-app/JMHSS-Real-App.apk';
+      var rawDemoUrl = 'https://github.com/' + slug + '/raw/main/demo-app/JMHSS-Demo-App.apk';
+      var relRealUrl = 'https://github.com/' + slug + '/releases/latest/download/JMHSS-Real-App.apk';
+      var relDemoUrl = 'https://github.com/' + slug + '/releases/latest/download/JMHSS-Demo-App.apk';
+      document.getElementById('ghRawBtn').href = rawRealUrl;
+      document.getElementById('ghDemoRawBtn').href = rawDemoUrl;
+      document.getElementById('ghRelBtn').href = relRealUrl;
+      document.getElementById('ghDemoRelBtn').href = relDemoUrl;
+      document.getElementById('ghUrlPreview').textContent = 'Folders: /real-app & /demo-app · ' + rawRealUrl;
+      box.style.display = 'block';
+    }
+
+    function applyGithubRepo() {
+      var val = document.getElementById('ghRepoInput').value;
+      var slug = normalizeRepo(val);
+      if (!slug) { showMsg('Enter GitHub repo like username/repo'); return; }
+      localStorage.setItem('jmhss_gh_repo', slug);
+      document.getElementById('ghRepoInput').value = slug;
+      renderGithubBox(slug);
+      showMsg('Saved GitHub repo: ' + slug);
+    }
+
+    (function () {
+      var savedGh = localStorage.getItem('jmhss_gh_repo');
+      if (savedGh) {
+        var inp = document.getElementById('ghRepoInput');
+        if (inp) inp.value = savedGh;
+        renderGithubBox(savedGh);
+      }
+    })();
+
+    function cancelFastApk() {
+      if (activeAbort) { activeAbort.abort(); activeAbort = null; }
+      document.getElementById('dlStats').textContent = 'Download cancelled.';
+    }
+
+    function saveApkBlob(blob, filename, t0) {
+      var sec = ((Date.now() - t0) / 1000).toFixed(1);
+      document.getElementById('dlPct').textContent = '100%';
+      document.getElementById('dlBar').style.width = '100%';
+      document.getElementById('dlStats').textContent = 'Finished ' + (blob.size / 1048576).toFixed(1) + ' MB in ' + sec + 's. Saving APK...';
+      var a = document.createElement('a');
+      var u = URL.createObjectURL(blob);
+      a.href = u;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 6000);
+      showMsg('Saved ' + filename);
+    }
+
+    function fastApkDownload(filename, mirror) {
+      if (activeAbort) activeAbort.abort();
+      activeAbort = new AbortController();
+      var signal = activeAbort.signal;
+      var url = mirror === 'pre' ? (LIVE_BASE + filename) : ('./' + filename);
+      var card = document.getElementById('dlProgressCard');
+      var title = document.getElementById('dlTitle');
+      var pctEl = document.getElementById('dlPct');
+      var bar = document.getElementById('dlBar');
+      var stats = document.getElementById('dlStats');
+      card.style.display = 'block';
+      title.textContent = 'Downloading ' + filename;
+      pctEl.textContent = '0%';
+      bar.style.width = '0%';
+      stats.textContent = 'Checking server speed & multi-stream support...';
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      var t0 = Date.now();
+
+      fetch(url, { method: 'HEAD', signal: signal }).then(function (headRes) {
+        var total = parseInt(headRes.headers.get('content-length') || '0', 10);
+        var ranges = (headRes.headers.get('accept-ranges') || '').toLowerCase();
+        if (total > 2097152 && ranges.indexOf('bytes') !== -1) {
+          var workers = 4;
+          var chunkSize = Math.ceil(total / workers);
+          var buffers = new Array(workers);
+          var received = new Array(workers).fill(0);
+
+          function updateUi() {
+            var got = received.reduce(function (a, b) { return a + b; }, 0);
+            var pct = Math.min(100, Math.round((got / total) * 100));
+            var sec = Math.max(0.2, (Date.now() - t0) / 1000);
+            var kbps = ((got / 1024) / sec).toFixed(0);
+            pctEl.textContent = pct + '%';
+            bar.style.width = pct + '%';
+            stats.textContent = '4x Parallel: ' + (got / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MB · ' + kbps + ' KB/s';
+          }
+
+          function fetchPart(idx, retries) {
+            var start = idx * chunkSize;
+            var end = Math.min(total - 1, start + chunkSize - 1);
+            return fetch(url, { headers: { Range: 'bytes=' + start + '-' + end }, signal: signal }).then(function (r) {
+              if (!r.ok && r.status !== 206) throw new Error('HTTP ' + r.status);
+              if (!r.body || !r.body.getReader) {
+                return r.arrayBuffer().then(function (buf) {
+                  received[idx] = buf.byteLength;
+                  buffers[idx] = new Uint8Array(buf);
+                  updateUi();
+                });
+              }
+              var reader = r.body.getReader();
+              var parts = [];
+              var len = 0;
+              function readLoop() {
+                return reader.read().then(function (res) {
+                  if (res.done) {
+                    var out = new Uint8Array(len);
+                    var off = 0;
+                    for (var i = 0; i < parts.length; i++) { out.set(parts[i], off); off += parts[i].byteLength; }
+                    buffers[idx] = out;
+                    return;
+                  }
+                  parts.push(res.value);
+                  len += res.value.byteLength;
+                  received[idx] = len;
+                  updateUi();
+                  return readLoop();
+                });
+              }
+              return readLoop();
+            }).catch(function (err) {
+              if (signal.aborted) throw err;
+              if (retries > 0) return fetchPart(idx, retries - 1);
+              throw err;
+            });
+          }
+
+          var tasks = [];
+          for (var w = 0; w < workers; w++) tasks.push(fetchPart(w, 2));
+          return Promise.all(tasks).then(function () {
+            return new Blob(buffers, { type: 'application/vnd.android.package-archive' });
+          });
+        }
+
+        // Single-stream progress fallback
+        return fetch(url, { signal: signal }).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          var lenHeader = parseInt(r.headers.get('content-length') || '0', 10) || total;
+          if (!r.body || !r.body.getReader) return r.blob();
+          var reader = r.body.getReader();
+          var chunks = [];
+          var got = 0;
+          function pump() {
+            return reader.read().then(function (res) {
+              if (res.done) return new Blob(chunks, { type: 'application/vnd.android.package-archive' });
+              chunks.push(res.value);
+              got += res.value.byteLength;
+              var sec = Math.max(0.2, (Date.now() - t0) / 1000);
+              var kbps = ((got / 1024) / sec).toFixed(0);
+              if (lenHeader > 0) {
+                var pct = Math.min(100, Math.round((got / lenHeader) * 100));
+                pctEl.textContent = pct + '%';
+                bar.style.width = pct + '%';
+                stats.textContent = (got / 1048576).toFixed(1) + ' / ' + (lenHeader / 1048576).toFixed(1) + ' MB · ' + kbps + ' KB/s';
+              } else {
+                stats.textContent = (got / 1048576).toFixed(1) + ' MB · ' + kbps + ' KB/s';
+              }
+              return pump();
+            });
+          }
+          return pump();
+        });
+      }).then(function (blob) {
+        saveApkBlob(blob, filename, t0);
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        stats.textContent = 'Handing over to native browser download...';
+        window.location.href = './' + filename;
+      });
+    }
+
     (function () {
       var saved = localStorage.getItem('jmhss_site_theme');
       if (saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
-      var btn = document.getElementById('themeToggleBtn');
-      if (btn) btn.textContent = saved === 'dark' ? 'Navy & White Mode' : 'Dark Mode';
+      var b = document.getElementById('themeToggleBtn');
+      if (b) b.textContent = saved === 'dark' ? 'Navy & White' : 'Dark Mode';
     })();
     function toggleSiteTheme() {
       var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       if (isDark) { document.documentElement.removeAttribute('data-theme'); localStorage.setItem('jmhss_site_theme', 'light'); }
       else { document.documentElement.setAttribute('data-theme', 'dark'); localStorage.setItem('jmhss_site_theme', 'dark'); }
-      var btn = document.getElementById('themeToggleBtn');
-      if (btn) btn.textContent = isDark ? 'Dark Mode' : 'Navy & White Mode';
+      document.getElementById('themeToggleBtn').textContent = isDark ? 'Dark Mode' : 'Navy & White';
     }
   </script>
 </body>

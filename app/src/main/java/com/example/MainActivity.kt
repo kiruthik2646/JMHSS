@@ -112,10 +112,12 @@ import kotlinx.coroutines.tasks.await
 class MainActivity : ComponentActivity() {
 
   private val viewModel: MainViewModel by viewModels()
+  private val incomingSharedUrlState = mutableStateOf<String?>(null)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     configureAppCheck(this, intent)
+    extractSharedUrlFromIntent(intent)
     enableEdgeToEdge()
 
     JmhssFirebaseMessagingService.createNotificationChannels(this)
@@ -148,8 +150,35 @@ class MainActivity : ComponentActivity() {
           }
         )
       }
+      val incomingSharedUrl by incomingSharedUrlState
       JMHSSTheme(darkTheme = isDark) {
-        JmhssApp(viewModel = viewModel, activity = this, isDarkTheme = isDark)
+        JmhssApp(
+          viewModel = viewModel,
+          activity = this,
+          isDarkTheme = isDark,
+          incomingSharedUrl = incomingSharedUrl,
+          onConsumeIncomingSharedUrl = { incomingSharedUrlState.value = null }
+        )
+      }
+    }
+  }
+
+  override fun onNewIntent(intent: android.content.Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    extractSharedUrlFromIntent(intent)
+  }
+
+  private fun extractSharedUrlFromIntent(intent: android.content.Intent?) {
+    val data = intent?.data ?: return
+    val scheme = data.scheme?.lowercase().orEmpty()
+    val urlStr = data.toString()
+    if (scheme == "http" || scheme == "https") {
+      incomingSharedUrlState.value = urlStr
+    } else if (scheme == "jmhss") {
+      val downloadParam = data.getQueryParameter("download") ?: data.getQueryParameter("url")
+      if (!downloadParam.isNullOrBlank()) {
+        incomingSharedUrlState.value = downloadParam
       }
     }
   }
@@ -161,6 +190,8 @@ fun JmhssApp(
   viewModel: MainViewModel,
   activity: Activity,
   isDarkTheme: Boolean = false,
+  incomingSharedUrl: String? = null,
+  onConsumeIncomingSharedUrl: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
@@ -204,6 +235,8 @@ fun JmhssApp(
   var showNotificationsSheet by remember { mutableStateOf(false) }
   var showSettingsScreen by remember { mutableStateOf(false) }
   var dismissedEmergencyKey by remember { mutableStateOf<String?>(null) }
+  var googlePrefillName by remember { mutableStateOf("") }
+  var googlePrefillEmail by remember { mutableStateOf("") }
 
   val notificationPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
@@ -239,13 +272,22 @@ fun JmhssApp(
         val result = credentialManager.getCredential(activity, request)
         val credential = result.credential
         if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-          val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+          val googleCred = GoogleIdTokenCredential.createFrom(credential.data)
+          val googleIdToken = googleCred.idToken
           val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
           Firebase.auth.signInWithCredential(authCredential).await()
           val firebaseUser = Firebase.auth.currentUser
           if (firebaseUser != null) {
-            viewModel.login(firebaseUser.email ?: "", UserRole.PARENT)
-            Toast.makeText(context, "Signed in as ${firebaseUser.displayName ?: "Parent"}", Toast.LENGTH_SHORT).show()
+            val gEmail = firebaseUser.email ?: googleCred.id
+            val gName = firebaseUser.displayName ?: googleCred.displayName ?: ""
+            val matchedUser = viewModel.loginWithGoogleEmail(gEmail)
+            if (matchedUser != null) {
+              Toast.makeText(context, "Signed in as ${matchedUser.name} (${matchedUser.userRole.displayName})", Toast.LENGTH_SHORT).show()
+            } else {
+              googlePrefillName = gName
+              googlePrefillEmail = gEmail
+              Toast.makeText(context, "Google verified ($gEmail). Complete New Registration below!", Toast.LENGTH_LONG).show()
+            }
           }
         }
       } catch (e: GetCredentialCancellationException) {
@@ -294,7 +336,11 @@ fun JmhssApp(
         )
         Toast.makeText(context, "Registration submitted for verification!", Toast.LENGTH_LONG).show()
       },
-      onGoogleSignIn = { launchGoogleSignIn() }
+      onGoogleSignIn = { launchGoogleSignIn() },
+      initialSharedUrl = incomingSharedUrl,
+      onConsumeInitialSharedUrl = onConsumeIncomingSharedUrl,
+      googlePrefillName = googlePrefillName,
+      googlePrefillEmail = googlePrefillEmail
     )
     return
   }

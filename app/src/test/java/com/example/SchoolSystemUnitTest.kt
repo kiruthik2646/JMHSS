@@ -1333,4 +1333,190 @@ class SchoolSystemUnitTest {
     assertFalse("Demo mode must seed Tiruppur students", demoRepo.students.value.isEmpty())
     assertTrue(demoRepo.allActiveBusNames.value.contains("Van 1"))
   }
+
+  @Test
+  fun testInAppSharedLinkApkResolution() {
+    val devPortal = com.example.util.InAppApkDownloader.OFFICIAL_DEV_PORTAL
+    val sharedPortal = com.example.util.InAppApkDownloader.OFFICIAL_SHARED_PORTAL
+    val realFromPortal = com.example.util.InAppApkDownloader.resolveSharedApkTargets(sharedPortal, isDemo = false)
+    assertEquals("${devPortal}JMHSS-Real-App.apk", realFromPortal.primaryApkUrl)
+    assertTrue(realFromPortal.fallbackApkUrls.contains("http://10.0.2.2:3000/JMHSS-Real-App.apk"))
+    assertTrue(realFromPortal.fallbackApkUrls.contains("${sharedPortal}JMHSS-Real-App.apk"))
+    assertEquals("JMHSS-Real-App.apk", realFromPortal.fileName)
+    assertEquals(devPortal, realFromPortal.portalPageUrl)
+
+    val demoFromHtml = com.example.util.InAppApkDownloader.resolveSharedApkTargets(
+      "${devPortal}index.html",
+      isDemo = true
+    )
+    assertEquals("${devPortal}JMHSS-Demo-App.apk", demoFromHtml.primaryApkUrl)
+    assertEquals("JMHSS-Demo-App.apk", demoFromHtml.fileName)
+
+    val ghReal = com.example.util.InAppApkDownloader.resolveSharedApkTargets(
+      "https://github.com/kiruthik/jmhss-school",
+      isDemo = false
+    )
+    assertEquals("https://github.com/kiruthik/jmhss-school/raw/main/real-app/JMHSS-Real-App.apk", ghReal.primaryApkUrl)
+    assertTrue(ghReal.fallbackApkUrls.contains("https://github.com/kiruthik/jmhss-school/releases/latest/download/JMHSS-Real-App.apk"))
+
+    val ghDemo = com.example.util.InAppApkDownloader.resolveSharedApkTargets(
+      "kiruthik/jmhss-school",
+      isDemo = true
+    )
+    assertEquals("https://github.com/kiruthik/jmhss-school/raw/main/demo-app/JMHSS-Demo-App.apk", ghDemo.primaryApkUrl)
+
+    val directApk = com.example.util.InAppApkDownloader.resolveSharedApkTargets(
+      "https://cdn.example.com/builds/JMHSS-Real-App.apk?v=2",
+      isDemo = false
+    )
+    assertEquals("https://cdn.example.com/builds/JMHSS-Real-App.apk?v=2", directApk.primaryApkUrl)
+  }
+
+  @Test
+  fun testRealModeGoogleSignInEmailAcrossRoles() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val realRepo = SchoolRepository(context, isDemoMode = false)
+
+    realRepo.registerAccount(
+      name = "Principal Selvam",
+      phone = "9842211122",
+      email = "principal@jmhss.edu.in",
+      admissionNo = "",
+      requestedRole = UserRole.PRINCIPAL
+    )
+
+    val matched = realRepo.loginWithGoogleEmail("PRINCIPAL@jmhss.edu.in")
+    assertNotNull("Registered Principal must log in via Google email regardless of case", matched)
+    assertEquals(UserRole.PRINCIPAL, realRepo.currentUser.value?.userRole)
+    assertNull(
+      "Unregistered Google email must return null so UI routes to Registration prefill",
+      realRepo.loginWithGoogleEmail("new.parent@gmail.com")
+    )
+  }
+
+  @Test
+  fun testRealModeMainActivityLaunchAndDeepLink() {
+    assertFalse("Default build must run in Real Mode (IS_DEMO_MODE=false)", BuildConfig.IS_DEMO_MODE)
+    val intent = android.content.Intent(
+      android.content.Intent.ACTION_VIEW,
+      android.net.Uri.parse(com.example.util.InAppApkDownloader.OFFICIAL_SHARED_PORTAL)
+    )
+    val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java, intent)
+    val activity = controller.create().start().resume().get()
+    assertNotNull("MainActivity must launch cleanly in Real Mode", activity)
+    assertEquals(
+      com.example.util.InAppApkDownloader.OFFICIAL_SHARED_PORTAL,
+      activity.intent?.dataString
+    )
+    controller.pause().stop().destroy()
+  }
+
+  @Test
+  fun testRealModeFullEndToEndSchoolLifecycle() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = SchoolRepository(context, isDemoMode = false)
+
+    // 1. Real mode starts completely empty
+    assertTrue(repo.allUsers.value.isEmpty())
+    assertTrue(repo.students.value.isEmpty())
+
+    // 2. Principal registers & is auto-approved (single-principal invariant)
+    assertTrue(
+      repo.registerAccount(
+        name = "Dr. Kavitha S.",
+        phone = "9842200001",
+        email = "principal@jmhss.edu.in",
+        admissionNo = "",
+        requestedRole = UserRole.PRINCIPAL
+      )
+    )
+    val principal = repo.allUsers.value.first { it.userRole == UserRole.PRINCIPAL }
+    assertEquals(AccountStatus.APPROVED, principal.accountStatus)
+
+    // 3. Teacher, Driver, Management, Parent register as PENDING until Principal approves
+    assertTrue(
+      repo.registerAccount(
+        name = "Priya Anand",
+        phone = "9842200002",
+        email = "priya@jmhss.edu.in",
+        admissionNo = "",
+        requestedRole = UserRole.TEACHER,
+        classTeacherFor = "10-A",
+        subjectSpecialization = "Mathematics",
+        subjectClasses = listOf("10-A")
+      )
+    )
+    assertTrue(
+      repo.registerAccount(
+        name = "Senthil Kumar",
+        phone = "9842200003",
+        email = "senthil@jmhss.edu.in",
+        admissionNo = "",
+        requestedRole = UserRole.DRIVER,
+        driverVanDetails = "Van 7"
+      )
+    )
+    assertTrue(
+      repo.registerAccount(
+        name = "Lakshmi Narayanan",
+        phone = "9842200004",
+        email = "parent@jmhss.edu.in",
+        admissionNo = "JMHSS-2026-01",
+        requestedRole = UserRole.PARENT,
+        children = listOf(
+          ChildRegistrationData(
+            name = "Arjun L.",
+            admissionNo = "JMHSS-2026-01",
+            dob = "2011-08-15",
+            grade = "10",
+            section = "A",
+            usesSchoolVan = true,
+            vanName = "Van 7",
+            vanStop = "Avinashi Road"
+          )
+        )
+      )
+    )
+
+    val pendingUsers = repo.allUsers.value.filter { it.accountStatus == AccountStatus.PENDING }
+    assertEquals(3, pendingUsers.size)
+
+    // Principal approves all pending accounts
+    pendingUsers.forEach { repo.approveRegistration(it.id, it.userRole) }
+    assertTrue(repo.allUsers.value.all { it.accountStatus == AccountStatus.APPROVED })
+
+    // 4. Driver login, live GPS update & Trip start/arrival
+    assertTrue(repo.loginWithIdentifier("9842200003", UserRole.DRIVER, "Van 7"))
+    val route = repo.vanRoutes.value.first()
+    repo.startTrip(route.id)
+    repo.updateTripLocation(route.id, 11.1085, 77.3411, speed = 34, stopIndex = -1)
+    assertTrue(repo.vanRoutes.value.first { it.id == route.id }.isActive)
+    assertEquals(34, repo.vanRoutes.value.first { it.id == route.id }.speedKmh)
+    repo.endTrip(route.id)
+    assertFalse(repo.vanRoutes.value.first { it.id == route.id }.isActive)
+
+    // 5. Teacher attendance, marks, homework, progress report & notice
+    assertTrue(repo.loginWithIdentifier("priya@jmhss.edu.in", UserRole.TEACHER))
+    val student = repo.students.value.first()
+    repo.markAttendance(student.id, AttendanceStatus.PRESENT, "On time")
+    assertEquals(100f, repo.computeMonthlyAttendancePercentage(student.id))
+    repo.addExamMarks(student.id, "Midterm", mapOf("Mathematics" to 96))
+    repo.assignHomework("Algebra Set", "Mathematics", "Complete Ex 3.1", listOf("10-A"), "2026-11-20")
+    assertEquals(1, repo.examMarks.value.size)
+    assertEquals(1, repo.homework.value.size)
+
+    // 6. Leave 2-tier approval + Manual backup & Shared Drive link test
+    repo.submitLeaveApplication(student, "2026-11-21", "2026-11-22", "Family function")
+    val leave = repo.leaves.value.last()
+    repo.teacherReviewLeave(leave.id, true, "Recommended")
+    repo.principalSanctionLeave(leave.id, true, "Approved")
+    assertEquals(LeaveStatus.APPROVED, repo.leaves.value.first { it.id == leave.id }.leaveStatus)
+    assertTrue(repo.performAutomaticBackup(manualTrigger = true, reason = "Real End-to-End Verify"))
+
+    val driveTarget = com.example.util.InAppApkDownloader.resolveSharedApkTargets(
+      "https://drive.google.com/file/d/1AbCdEfGhIjK/view?usp=sharing",
+      isDemo = false
+    )
+    assertEquals("https://drive.google.com/uc?export=download&id=1AbCdEfGhIjK", driveTarget.primaryApkUrl)
+  }
 }

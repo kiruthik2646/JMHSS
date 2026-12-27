@@ -618,6 +618,24 @@ class SchoolRepository(
     return false
   }
 
+  fun loginWithGoogleEmail(email: String): UserProfile? {
+    val cleanEmail = email.trim()
+    if (cleanEmail.isBlank()) return null
+    val matched = _allUsers.value.firstOrNull { user ->
+      user.email.trim().equals(cleanEmail, ignoreCase = true)
+    } ?: return null
+
+    _currentUser.value = matched
+    _currentLanguage.value = matched.appLanguage
+    addNotification("Signed in via Google as ${matched.name} (${matched.userRole.displayName})")
+    if (matched.userRole == UserRole.PARENT) {
+      StudentBirthdayBackgroundService.startService(context, matched.phone, matched.id)
+      checkAndSendBirthdayNotification(forceResend = false)
+    }
+    saveLocalState()
+    return matched
+  }
+
   fun updateDriverBusName(driverId: String, newBusName: String): Boolean {
     val cleanName = newBusName.trim()
     if (cleanName.isBlank()) return false

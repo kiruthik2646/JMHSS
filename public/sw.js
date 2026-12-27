@@ -1,7 +1,8 @@
-const CACHE_NAME = 'jmhss-fast-cache-v4';
+const CACHE_NAME = 'jmhss-fast-cache-v9';
 const PRECACHE_URLS = [
   './',
   './index.html',
+  './fast-web.html',
   './real-app.html',
   './demo-app.html',
   './portal-engine.js',

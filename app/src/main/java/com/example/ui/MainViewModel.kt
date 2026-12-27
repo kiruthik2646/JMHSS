@@ -144,6 +144,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     return repository.loginWithIdentifier(identifier, role, enteredBusName)
   }
 
+  fun loginWithGoogleEmail(email: String): UserProfile? {
+    return repository.loginWithGoogleEmail(email)
+  }
+
   fun register(
     name: String,
     phone: String,

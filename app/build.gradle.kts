@@ -157,6 +157,9 @@ tasks.withType<Test> {
 tasks.register<Copy>("exportRealApk") {
   dependsOn("assembleDebug")
   val apkFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+  val realFolderApk = rootProject.file("real-app/JMHSS-Real-App.apk")
+  val rootRealApk = rootProject.file("JMHSS-Real-App.apk")
+  val rootDebugApk = rootProject.file("JMHSS-School-app-debug.apk")
   from(apkFile) {
     rename { "JMHSS-Real-App.apk" }
   }
@@ -164,13 +167,25 @@ tasks.register<Copy>("exportRealApk") {
     rename { "JMHSS-School-app-debug.apk" }
   }
   into(rootProject.file("public"))
+  doLast {
+    realFolderApk.parentFile?.mkdirs()
+    val builtApk = apkFile.get().asFile
+    builtApk.copyTo(realFolderApk, overwrite = true)
+    builtApk.copyTo(rootRealApk, overwrite = true)
+    builtApk.copyTo(rootDebugApk, overwrite = true)
+  }
 }
 
 tasks.register<Copy>("exportDemoApk") {
   dependsOn("assembleDebug")
   val apkFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+  val demoFolderApk = rootProject.file("demo-app/JMHSS-Demo-App.apk")
   from(apkFile) {
     rename { "JMHSS-Demo-App.apk" }
   }
   into(rootProject.file("public"))
+  doLast {
+    demoFolderApk.parentFile?.mkdirs()
+    apkFile.get().asFile.copyTo(demoFolderApk, overwrite = true)
+  }
 }

@@ -74,6 +74,7 @@ import com.example.data.model.SchoolLanguageStrings
 import com.example.data.model.Student
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.ui.components.ApkDownloadGitHubCard
 import com.example.ui.components.BadgeTone
 import com.example.ui.components.PremiumCard
 import com.example.ui.components.PremiumChip
@@ -614,7 +615,12 @@ fun SettingsScreen(
         }
       }
 
-      // 7. Account Deletion (Danger Zone)
+      // 7. GitHub & Direct APK Download Card
+      item {
+        ApkDownloadGitHubCard()
+      }
+
+      // 8. Account Deletion (Danger Zone)
       item {
         PremiumCard(
           containerColor = colors.errorContainer,

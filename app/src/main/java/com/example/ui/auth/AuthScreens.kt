@@ -94,6 +94,7 @@ import com.example.data.model.SchoolLanguageStrings
 import com.example.data.model.StaffContact
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.ui.components.ApkDownloadGitHubCard
 import com.example.ui.components.BadgeTone
 import com.example.ui.components.DialogHeader
 import com.example.ui.components.PremiumCard
@@ -137,9 +138,23 @@ fun AuthScreen(
     classSubjectsMap: Map<String, String>
   ) -> Unit,
   onGoogleSignIn: () -> Unit,
+  initialSharedUrl: String? = null,
+  onConsumeInitialSharedUrl: () -> Unit = {},
+  googlePrefillName: String = "",
+  googlePrefillEmail: String = "",
   modifier: Modifier = Modifier
 ) {
   var selectedTab by remember { mutableIntStateOf(0) }
+  LaunchedEffect(googlePrefillEmail) {
+    if (googlePrefillEmail.isNotBlank()) {
+      selectedTab = 1
+    }
+  }
+  LaunchedEffect(initialSharedUrl) {
+    if (!initialSharedUrl.isNullOrBlank()) {
+      selectedTab = 0
+    }
+  }
   val scrollState = rememberScrollState()
   val colors = MaterialTheme.appColors
 
@@ -237,7 +252,9 @@ fun AuthScreen(
         LoginContent(
           activeBusNames = activeBusNames,
           onLogin = onLogin,
-          onGoogleSignIn = onGoogleSignIn
+          onGoogleSignIn = onGoogleSignIn,
+          initialSharedUrl = initialSharedUrl,
+          onConsumeInitialSharedUrl = onConsumeInitialSharedUrl
         )
       } else {
         RegisterContent(
@@ -245,6 +262,8 @@ fun AuthScreen(
           existingUsers = existingUsers,
           activeBusNames = activeBusNames,
           staffContacts = staffContacts,
+          initialName = googlePrefillName,
+          initialEmail = googlePrefillEmail,
           onLanguageChange = onLanguageChange,
           onRegister = onRegister
         )
@@ -260,7 +279,9 @@ fun AuthScreen(
 fun LoginContent(
   activeBusNames: List<String> = emptyList(),
   onLogin: (identifier: String, role: UserRole, enteredBusName: String) -> Unit,
-  onGoogleSignIn: () -> Unit
+  onGoogleSignIn: () -> Unit,
+  initialSharedUrl: String? = null,
+  onConsumeInitialSharedUrl: () -> Unit = {}
 ) {
   val colors = MaterialTheme.appColors
   var identifier by remember { mutableStateOf("") }
@@ -553,118 +574,10 @@ fun LoginContent(
 
     Spacer(modifier = Modifier.height(14.dp))
 
-    var showDownloadGuideDialog by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-
-    PremiumCard(modifier = Modifier.testTag("chrome_download_card")) {
-      SectionHeader(
-        title = "App Download & Sharing",
-        subtitle = "Distribute official APK to parents, staff, and drivers",
-        icon = Icons.Outlined.Download
-      )
-
-      Spacer(modifier = Modifier.height(12.dp))
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-      ) {
-        PremiumSecondaryButton(
-          text = "Share Link",
-          onClick = {
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-              type = "text/plain"
-              putExtra(
-                Intent.EXTRA_SUBJECT,
-                "Jayanthi Matric Higher Secondary School App Download"
-              )
-              putExtra(
-                Intent.EXTRA_TEXT,
-                "Download the official Jayanthi Matric Higher Secondary School (JMHSS) Android App & Web Portal:\n\nPortal: https://ais-dev-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/\n\nReal Working APK: https://ais-dev-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/JMHSS-Real-App.apk\nInteractive Demo APK: https://ais-dev-rfqoyo2whu73gsqmvuxmy4-785768679469.asia-northeast1.run.app/JMHSS-Demo-App.apk"
-              )
-            }
-            context.startActivity(Intent.createChooser(shareIntent, "Share JMHSS Download Link"))
-          },
-          icon = Icons.Outlined.Share,
-          modifier = Modifier
-            .weight(1f)
-            .testTag("share_apk_btn")
-        )
-
-        PremiumPrimaryButton(
-          text = "Chrome Guide",
-          onClick = { showDownloadGuideDialog = true },
-          icon = Icons.Outlined.Language,
-          modifier = Modifier
-            .weight(1f)
-            .testTag("how_to_install_btn")
-        )
-      }
-    }
-
-    if (showDownloadGuideDialog) {
-      Dialog(onDismissRequest = { showDownloadGuideDialog = false }) {
-        Card(
-          shape = RoundedCornerShape(18.dp),
-          colors = CardDefaults.cardColors(containerColor = colors.cardBackground),
-          border = BorderStroke(1.dp, colors.border),
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(4.dp)
-        ) {
-          Column(
-            modifier = Modifier
-              .padding(20.dp)
-              .verticalScroll(rememberScrollState())
-          ) {
-            DialogHeader(
-              title = "Chrome Direct APK Guide",
-              subtitle = "Jayanthi Matric Hr. Sec. School",
-              icon = Icons.Outlined.Download,
-              onClose = { showDownloadGuideDialog = false },
-              closeIcon = Icons.Outlined.Close
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text(
-              text = "Install steps on Android devices:",
-              style = MaterialTheme.typography.titleSmall,
-              color = colors.textPrimary
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            val steps = listOf(
-              "1. Search 'Jayanthi School App' or 'Jayanthi Matric Higher Secondary School' in Google Chrome or open the official portal link.",
-              "2. Tap 'Download Real Working APK' (JMHSS-Real-App.apk) for live school use, or try the Interactive Demo.",
-              "3. If prompted with 'File might be harmful', tap 'Download anyway'.",
-              "4. Open the downloaded file and allow installation from Chrome if requested.",
-              "5. Tap 'Install', then open JMHSS and register or sign in with your school mobile number."
-            )
-
-            steps.forEach { step ->
-              Text(
-                text = step,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
-                modifier = Modifier.padding(vertical = 4.dp)
-              )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            PremiumPrimaryButton(
-              text = "Understood",
-              onClick = { showDownloadGuideDialog = false },
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("close_download_guide_btn")
-            )
-          }
-        }
-      }
-    }
+    ApkDownloadGitHubCard(
+      initialSharedUrl = initialSharedUrl,
+      onConsumeInitialSharedUrl = onConsumeInitialSharedUrl
+    )
   }
 }
 
@@ -675,6 +588,8 @@ fun RegisterContent(
   existingUsers: List<UserProfile> = emptyList(),
   activeBusNames: List<String> = emptyList(),
   staffContacts: List<StaffContact> = emptyList(),
+  initialName: String = "",
+  initialEmail: String = "",
   onLanguageChange: (AppLanguage) -> Unit = {},
   onRegister: (
     name: String,
@@ -716,10 +631,10 @@ fun RegisterContent(
   }
 
   var selectedLanguage by remember { mutableStateOf(currentLanguage) }
-  var name by remember { mutableStateOf("") }
+  var name by remember(initialName) { mutableStateOf(initialName) }
   var dob by remember { mutableStateOf("") }
   var phone by remember { mutableStateOf("") }
-  var email by remember { mutableStateOf("") }
+  var email by remember(initialEmail) { mutableStateOf(initialEmail) }
   var selectedRole by remember(availableRoles) {
     mutableStateOf(
       if (availableRoles.contains(UserRole.PARENT)) UserRole.PARENT

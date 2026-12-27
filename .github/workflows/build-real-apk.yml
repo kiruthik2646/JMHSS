@@ -1,0 +1,73 @@
+name: Build JMHSS Real & Demo Android APKs
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure .env exists for Secrets plugin
+        run: |
+          if [ ! -f .env ]; then
+            cp .env.example .env
+          fi
+          if [ -n "${{ secrets.MAPS_API_KEY }}" ]; then
+            echo "MAPS_API_KEY=${{ secrets.MAPS_API_KEY }}" > .env
+          fi
+
+      - name: Decode debug keystore if present
+        run: |
+          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
+      - name: Build Interactive Demo APK (demo-app/JMHSS-Demo-App.apk)
+        run: |
+          gradle :app:assembleDebug -Pjmhss.demo=true --no-daemon
+          mkdir -p demo-app
+          cp app/build/outputs/apk/debug/app-debug.apk demo-app/JMHSS-Demo-App.apk
+
+      - name: Build Real Working APK (real-app/JMHSS-Real-App.apk)
+        run: |
+          gradle :app:assembleDebug --no-daemon
+          mkdir -p real-app
+          cp app/build/outputs/apk/debug/app-debug.apk real-app/JMHSS-Real-App.apk
+
+      - name: Upload Real & Demo APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: JMHSS-APKs
+          path: |
+            real-app/JMHSS-Real-App.apk
+            demo-app/JMHSS-Demo-App.apk
+
+      - name: Publish Both APKs to GitHub Latest Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: JMHSS Real & Demo Android APKs (Latest)
+          files: |
+            real-app/JMHSS-Real-App.apk
+            demo-app/JMHSS-Demo-App.apk
+          body: |
+            Automated build of **Jayanthi Matric Hr. Sec. School (JMHSS)**:
+            - **Real Working App (`real-app/JMHSS-Real-App.apk`)**: Clean live database (`IS_DEMO_MODE=false`)
+            - **Interactive Demo App (`demo-app/JMHSS-Demo-App.apk`)**: Preloaded Tiruppur sandbox (`IS_DEMO_MODE=true`)
